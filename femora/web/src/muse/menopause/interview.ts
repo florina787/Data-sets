@@ -152,15 +152,17 @@ export function clinicianSummary(iv: InterviewState, facts: string[]): { text: s
   const answers = Object.entries(iv.answers).filter(([k]) => DESCRIBE[k]).map(([k, v]) => `- ${DESCRIBE[k]}: ${v}`);
   const patterns = PATTERNS.filter((p) => p.symptoms.filter((s) => iv.present.includes(s)).length >= p.min);
   const alts = ALTERNATIVES.map((a) => ({ a, n: a.overlaps.filter((o) => iv.present.includes(o)).length })).filter((x) => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 4).map((x) => x.a.name);
+  // Facts that only repeat a reported symptom ("also mentioned: tiredness") are left out.
+  const other = facts.filter((f) => { const d = detectSymptoms(f).present; return !d.length || d.some((id) => !iv.present.includes(id)); });
   const text = [
-    "**Symptom summary for my appointment**", "_What I've reported (my own words, not a diagnosis):_",
+    "**Symptom summary for my appointment**", "**What I've reported (my own words, not a diagnosis):**",
     ...[...byDomain].map(([d, ss]) => `- ${d}: ${ss.join(", ")}`),
     iv.absent.length ? `- I don't have: ${iv.absent.map(name).join(", ")}` : "",
-    answers.length ? "\n_Details:_" : "", ...answers,
-    facts.length ? `\n_Other things I mentioned:_ ${facts.join("; ")}` : "",
-    patterns.length ? `\n_Combinations Muse noticed (to discuss, not conclusions):_ ${patterns.map((p) => p.name.toLowerCase()).join("; ")}` : "",
-    alts.length ? `\n_Other explanations I'd like to rule out:_ ${alts.join(", ")}` : "",
-    "\n_Things to ask about:_", "- Whether these symptoms could be related to perimenopause or menopause, and what else should be ruled out",
+    answers.length ? "\n**Details:**" : "", ...answers,
+    other.length ? `\n**Other things I mentioned:** ${other.join("; ")}` : "",
+    patterns.length ? `\n**Combinations Muse noticed (to discuss, not conclusions):** ${patterns.map((p) => p.name.toLowerCase()).join("; ")}` : "",
+    alts.length ? `\n**Other explanations I'd like to rule out:** ${alts.join(", ")}` : "",
+    "\n**Things to ask about:**", "- Whether these symptoms could be related to perimenopause or menopause, and what else should be ruled out",
     alts.some((a) => /iron|thyroid|B12/.test(a)) ? "- Whether any blood tests would be useful, such as a blood count, ferritin, B12 or thyroid function" : "",
     "- Which treatment or support options would suit me",
     iv.skipped.length ? `\n(I chose not to answer: ${iv.skipped.map((q) => questionById(q)?.text.replace(/\?$/, "").toLowerCase()).join("; ")}.)` : "",
