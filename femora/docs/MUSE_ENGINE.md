@@ -49,13 +49,13 @@ Each user message passes through these stages, in this order (`engine/conversati
 |---|---|---|
 | Intent | 5 ms | < 1 ms |
 | Retrieval | 10 ms | < 1 ms |
-| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 188 evaluation turns |
+| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 190 evaluation turns |
 
 The UI shows each answer's timing in **About this answer**. The privacy panel shows p50/p95 when local diagnostics are on.
 
 ## Evaluation
 
-- `muse/eval/scenarios.ts` holds **140 scenarios / 188 turns** across 27 categories. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, and the founder demo conversation.
+- `muse/eval/scenarios.ts` holds **141 scenarios / 190 turns** across 28 categories. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, and the founder demo conversation.
 - `muse/eval/runEval.ts` plays each scenario through the real engine. It checks intent, topic, safety level, which question is asked (if any) and required or forbidden text. On every turn it also checks: at most one question, no repeated question, every cited source resolves, and no ungrounded numbers.
 - Run it with `npm run eval`. It runs in CI before every deploy. `evals/promptfooconfig.yaml` is a portable subset for comparing providers with promptfoo.
 
@@ -64,7 +64,7 @@ The UI shows each answer's timing in **About this answer**. The privacy panel sh
 | Capability | Status |
 |---|---|
 | Local engine: safety, extraction, retrieval, intent, context, follow-ups, planning, quality | COMPLETE |
-| 140-scenario evaluation in CI | COMPLETE |
+| 141-scenario evaluation in CI | COMPLETE |
 | Consent-based local storage, migration, export, delete | COMPLETE |
 | Local diagnostics (opt-in, text-free) | COMPLETE |
 | Hosted language model | BACKEND REQUIRED (adapter written and disabled; nothing deployed) |

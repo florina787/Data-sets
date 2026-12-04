@@ -13,6 +13,8 @@ const PAGES = [
   ["how-it-works", "How it works · FEMORA Muse", "Six steps: explore, set up a private profile, record symptoms, explore insights with Muse, discover community, and manage your data."],
   ["gallery", "Gallery · FEMORA Muse", "Short recordings of the real FEMORA Muse app: onboarding, Muse conversations, menopause journey, food, health dashboard, Guardian, sisterhood map and themes."],
   ["pricing", "Pricing & free trial · FEMORA Muse", "FEMORA Free, Plus and Circle: proposed plans, transparent entitlements and a 30-day free trial planned for paid features. No payments are active."],
+  ["architecture", "FEMORA: Connected Women's Health Intelligence · Architecture", "One intelligence layer connecting women's health history, wearables, clinical records, research evidence and meaningful conversations. Architecture, status, costs and roadmap."],
+  ["architecture/wearables", "Wearable ecosystem · FEMORA Architecture", "How FEMORA could connect Apple Health, Health Connect, Samsung, Oura, WHOOP, Withings, Polar, Garmin and more, with verified capabilities, costs, priorities and a phased roadmap."],
   ["trust", "Science, trust & privacy · FEMORA Muse", "What FEMORA Muse can and cannot do, what stays on your device, how evidence is used, consent and deletion, community privacy and safety guidance."],
 ];
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

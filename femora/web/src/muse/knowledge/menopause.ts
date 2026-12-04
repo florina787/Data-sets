@@ -49,7 +49,9 @@ export const MENOPAUSE: KnowledgeEntry[] = [
       if (age === undefined) return null;
       if (age < 40) return `At ${age}, menopause would be considered premature. That's worth discussing with a clinician, because there are specific tests and treatments for it.`;
       if (age < 45) return `At ${age}, menopause would be considered early. It's worth discussing with a clinician.`;
-      return null;
+      const p = populationContext(age);
+      if (f.periodsStopped?.value === "yes") return `At ${age}, with your periods stopped, a clinician can tell you whether this counts as menopause: it's confirmed after 12 months without a period. For context, in US survey data about ${pct(p.reached)} of women had reached menopause by ${age}. That's a population figure, not a prediction for you.`;
+      return `If you still have periods, even irregular ones, you haven't reached menopause yet: it's only confirmed after 12 months without a period. At ${age}, changing periods more often point to perimenopause, which a clinician can usually assess from your symptoms. For context, in US survey data about ${pct(p.reached)} of women had reached menopause by ${age}. That's a population figure, not a prediction for you.`;
     },
   },
   {
@@ -120,7 +122,7 @@ export const MENOPAUSE: KnowledgeEntry[] = [
   },
   {
     id: "fsh-test", title: "FSH and hormone blood tests", category: "terminology",
-    patterns: ["fsh", "follicle stimulating", "hormone test", "blood test for menopause", "hormone levels", "test my hormones", "amh", "estradiol", "oestradiol"],
+    patterns: ["fsh", "fsh result", "fsh level", "my fsh", "one fsh", "blood report", "follicle stimulating", "hormone test", "blood test for menopause", "hormone levels", "test my hormones", "amh", "estradiol", "oestradiol"],
     short: "FSH (follicle-stimulating hormone) is a hormone that helps control the menstrual cycle. Its level rises as the ovaries wind down, but in perimenopause it goes up and down a lot.",
     detail: [
       "Because levels fluctuate, a single FSH test can't reliably confirm perimenopause. NICE advises against using it to diagnose menopause in women over 45 with typical symptoms.",

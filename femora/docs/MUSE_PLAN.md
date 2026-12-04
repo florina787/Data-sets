@@ -1,6 +1,6 @@
 # FEMORA Muse: architecture and implementation plan
 
-> **Update (Muse Milestone 2):** the conversation engine has been rebuilt. Safety, extraction, retrieval, intent, context, follow-up, planning, quality and metadata are now separate, tested modules, evaluated on 140 scenarios in CI. See [MUSE_ENGINE.md](MUSE_ENGINE.md).
+> **Update (Muse Milestone 2):** the conversation engine has been rebuilt. Safety, extraction, retrieval, intent, context, follow-up, planning, quality and metadata are now separate, tested modules, evaluated on 141 scenarios in CI. See [MUSE_ENGINE.md](MUSE_ENGINE.md).
 
 *Supersedes the leadership-demo scope in [AUDIT.md](AUDIT.md) (kept for history). Updated 16 Nov 2026.*
 

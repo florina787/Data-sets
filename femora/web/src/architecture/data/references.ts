@@ -1,0 +1,47 @@
+// Every external page this showcase relies on, as read on VERIFIED_ON.
+export const REFERENCES: { group: string; items: [string, string][] }[] = [
+  { group: "Platforms", items: [
+    ["Apple HealthKit", "https://developer.apple.com/documentation/healthkit"],
+    ["Apple: Protecting user privacy", "https://developer.apple.com/documentation/healthkit/protecting-user-privacy"],
+    ["Apple: Accessing health records", "https://developer.apple.com/documentation/healthkit/accessing-health-records"],
+    ["Apple: HKClinicalTypeIdentifier", "https://developer.apple.com/documentation/healthkit/hkclinicaltypeidentifier"],
+    ["Android Health Connect", "https://developer.android.com/health-and-fitness/health-connect"],
+    ["Health Connect: Read data", "https://developer.android.com/health-and-fitness/guides/health-connect/develop/read-data"],
+    ["Health Connect: Medical records", "https://developer.android.com/health-and-fitness/health-connect/medical-records"],
+    ["Samsung Health Data SDK", "https://developer.samsung.com/health/data/overview.html"],
+  ] },
+  { group: "Wearable vendors", items: [
+    ["Oura API authentication", "https://cloud.ouraring.com/docs/authentication"],
+    ["WHOOP app approval", "https://developer.whoop.com/docs/developing/app-approval"],
+    ["WHOOP rate limiting", "https://developer.whoop.com/docs/developing/rate-limiting"],
+    ["Withings developer portal", "https://developer.withings.com/"],
+    ["Polar AccessLink", "https://www.polar.com/accesslink-api/"],
+    ["Garmin Connect Developer Program", "https://developer.garmin.com/gc-developer-program/overview/"],
+    ["Fitbit Web API", "https://dev.fitbit.com/build/reference/web-api/"],
+  ] },
+  { group: "Health record access", items: [
+    ["TEFCA (ASTP/ONC)", "https://healthit.gov/policy/tefca/"],
+    ["RCE FAQs (Sequoia Project)", "https://rce.sequoiaproject.org/rce/faqs/"],
+    ["CMS Interoperability Framework", "https://www.cms.gov/initiatives/health-technology-ecosystem/overview/interoperability-framework"],
+    ["Information blocking", "https://www.healthit.gov/topic/information-blocking"],
+    ["US Core implementation guide", "https://www.hl7.org/fhir/us/core/"],
+    ["HL7 FHIR", "https://hl7.org/fhir/"],
+    ["Québec Health Booklet", "https://www.quebec.ca/en/health/your-health-information/quebec-health-booklet"],
+    ["Québec Health Record", "https://www.quebec.ca/en/health/your-health-information/quebec-health-record"],
+    ["Competition Bureau: Unlocking the power of health data", "https://competition-bureau.canada.ca/en/unlocking-power-health-data"],
+    ["Ontario Health digital services", "https://www.ontariohealth.ca/digital/programs-services.html"],
+    ["European Health Data Space", "https://health.ec.europa.eu/ehealth-digital-health-and-care/european-health-data-space-regulation-ehds_en"],
+    ["GDPR Article 9", "https://gdpr-info.eu/art-9-gdpr/"],
+    ["NHS App", "https://www.nhs.uk/nhs-app/"],
+  ] },
+  { group: "Research datasets", items: [
+    ["SWAN data access", "https://www.swanstudy.org/swan-research/data-access/"],
+    ["NIA Aging Research Biobank", "https://agingresearchbiobank.nia.nih.gov/"],
+    ["WHI CTOS on BioLINCC", "https://biolincc.nhlbi.nih.gov/studies/whi_ctos/"],
+    ["DiscoverWHR menopause datasets", "https://discoverwhr.nih.gov/research/menopause/dsc/"],
+    ["NHANES", "https://wwwn.cdc.gov/nchs/nhanes/"],
+  ] },
+  { group: "Hosting", items: [
+    ["GitHub Pages limits (not intended for commercial SaaS)", "https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits"],
+  ] },
+];

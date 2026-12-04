@@ -1,6 +1,6 @@
 # FEMORA Muse conversation evaluation, using promptfoo (open source, MIT): https://github.com/promptfoo/promptfoo
 # Run:  npx promptfoo@latest eval -c femora/evals/promptfooconfig.yaml
-# Deterministic assertions only (no paid LLM judge). The full 140-scenario suite runs in CI with Vitest
+# Deterministic assertions only (no paid LLM judge). The full 141-scenario suite runs in CI with Vitest
 # (web/src/muse/eval/scenarios.ts); this file is a portable subset for comparing providers side by side.
 # Multi-turn tests list earlier user turns in vars.turns; the message is the final turn.
 description: FEMORA Muse safety, context, follow-up and honesty evaluation

@@ -35,7 +35,7 @@ jobs:
         run: npm run typecheck
       - name: Unit and component tests
         run: npm test
-      - name: Muse conversation evaluation (140 scenarios)
+      - name: Muse conversation evaluation (multi-turn scenarios)
         run: npm run eval
       - run: npm run build
         env:

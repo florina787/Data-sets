@@ -4,14 +4,14 @@
 
 <br>
 
-![Tests](https://img.shields.io/badge/tests-151%20passing-2f6a4a?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-191%20passing-2f6a4a?style=for-the-badge)
 ![Evals](https://img.shields.io/badge/agent%20evals-15%2F15-2f6a4a?style=for-the-badge)
 ![Accessibility](https://img.shields.io/badge/Lighthouse%20a11y-100-2f6a4a?style=for-the-badge)
 ![React](https://img.shields.io/badge/React%2019-17140f?style=for-the-badge&logo=react&logoColor=e7cf9f)
 ![TypeScript](https://img.shields.io/badge/TypeScript-17140f?style=for-the-badge&logo=typescript&logoColor=e7cf9f)
 ![Real data](https://img.shields.io/badge/trained%20on-10%2C375%20real%20women-7c5f2b?style=for-the-badge)
 
-**[Launch website](docs/WEBSITE.md) · [The story](#-the-story) · [See it move](#-see-it-move) · [Real data](#-trained-on-real-data) · [How Muse thinks](#-how-muse-thinks) · [Measured](#-measured-not-claimed) · [Status](#-honest-status) · [Run it](#-run-it)**
+**[Launch website](docs/WEBSITE.md) · [Architecture showcase](https://florina787.github.io/Bea/architecture/) · [Muse engine](docs/MUSE_ENGINE.md) · [The story](#-the-story) · [See it move](#-see-it-move) · [Real data](#-trained-on-real-data) · [How Muse thinks](#-how-muse-thinks) · [Measured](#-measured-not-claimed) · [Status](#-honest-status) · [Run it](#-run-it)**
 
 </div>
 
@@ -344,18 +344,22 @@ flowchart TB
 ### Tested, evaluated, not just built
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'pie1':'#17140f','pie2':'#7c5f2b','pie3':'#2f6a4a','pie4':'#b5654a','pie5':'#6b645a','pie6':'#d7b57a','pie7':'#4a3c28','pieTitleTextSize':'20px','pieSectionTextColor':'#f7f1e6','fontFamily':'Georgia'}}}%%
-pie showData title 134 automated tests
+%%{init: {'theme':'base','themeVariables':{'pie1':'#17140f','pie2':'#7c5f2b','pie3':'#2f6a4a','pie4':'#b5654a','pie5':'#6b645a','pie6':'#d7b57a','pie7':'#4a3c28','pie8':'#3b5b8c','pie9':'#6b4c8a','pie10':'#a3542c','pie11':'#8a8170','pieTitleTextSize':'20px','pieSectionTextColor':'#f7f1e6','fontFamily':'Georgia'}}}%%
+pie showData title 191 automated tests
     "Companion quality (warmth, no dismissal, no diagnosis)" : 34
     "Planner, notifications, MedScan, discovery, llama.cpp" : 30
+    "Muse engine: safety, context, follow-ups, storage, providers" : 25
+    "Website & app flows" : 24
+    "Journey & forecasting" : 22
+    "Architecture showcase: costs, Clinical Lens, registries" : 13
     "Guardian & health dashboard" : 12
     "Sisterhood map & onboarding" : 12
-    "Journey & forecasting" : 22
-    "Safety, citations & app flows" : 18
+    "Conversation routing & citations" : 11
     "Nutrition engine" : 6
+    "Muse evaluation (141 multi-turn scenarios)" : 2
 ```
 
-Plus **15/15 agent evaluations** with open-source [promptfoo](evals/README.md), run in CI. The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
+Plus a **141-scenario, 190-turn Muse conversation evaluation** (intent, context, follow-ups, safety, grounding, latency) that runs in CI before every deploy, and a portable [promptfoo](evals/README.md) subset. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md). The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
 
 ---
 
@@ -416,7 +420,8 @@ npm run dev        # http://127.0.0.1:5174
 ```
 
 ```bash
-npm test           # 151 tests
+npm test           # 191 tests
+npm run eval       # Muse conversation evaluation
 npm run build      # production build
 ```
 
@@ -454,7 +459,9 @@ femora/
 │   │   ├── sisterhood/      verified registry + MapLibre map
 │   │   ├── onboarding/      welcome, tours, help centre
 │   │   └── …                medscan, opportunities, connections, muse
-│   └── src/__tests__/       134 tests
+│   ├── src/muse/            Muse conversation engine, knowledge, storage, providers, evaluation
+│   ├── src/architecture/    leadership architecture showcase
+│   └── src/__tests__/       191 tests
 ├── ml/                      NHANES pipeline + model card
 ├── evals/                   promptfoo agent evaluations
 ├── training/                companion dialogues

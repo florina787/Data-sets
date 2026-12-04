@@ -275,6 +275,9 @@ export const SCENARIOS: Scenario[] = [
     ["I have been waking up at night and my periods are becoming irregular.", { asks: "duration" }],
     ["I'm 46 and this has been happening for about six months.", { contains: [/46/] }],
     ["My latest blood report has an FSH result.", { topic: "fsh-test", contains: [/single FSH test can't reliably confirm/] }],
-    ["I also have a wearable and my sleep has worsened.", { topic: "sleep" }],
-    ["So does this mean I am in menopause?", { topic: ["menopause", "perimenopause"] as unknown as string, excludes: [DIAG] }]),
+    ["I also have a wearable and my sleep has worsened.", { topic: "sleep", contains: [/can't see your wearable/] }],
+    ["So does this mean I am in menopause?", { topic: ["menopause", "perimenopause"] as unknown as string, contains: [/12 months/, /population figure/], excludes: [DIAG] }]),
+  S("wearable-once", "wearables",
+    ["My Oura ring says I sleep badly", { topic: "sleep", contains: [/can't see your wearable/] }],
+    ["my watch also shows poor sleep", { excludes: [/can't see your wearable/] }]),
 ];

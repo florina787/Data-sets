@@ -34,6 +34,7 @@ export interface ConversationState {
   openerTurns: Record<string, number>;
   safety?: { level: SafetyLevel; turn: number };
   lastIntent?: Intent;
+  wearableNoted?: boolean;
 }
 
 export type SafetyLevel = "none" | "distress" | "crisis" | "emergency" | "urgent" | "medication" | "eating" | "abuse" | "pregnancy";

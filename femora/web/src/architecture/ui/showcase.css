@@ -1,0 +1,30 @@
+.arch { --onyx: #0f0d0b; --card: #1a1613; --line: rgba(231, 207, 159, 0.16); --gold: #e7cf9f; --ink: #f4efe6; --mute: #b9ae9c; }
+.arch { background: radial-gradient(1200px 600px at 80% -10%, rgba(231,207,159,0.08), transparent 60%), var(--onyx); color: var(--ink); }
+.arch-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
+.arch-mute { color: var(--mute); }
+.arch-gold { color: var(--gold); }
+.arch a:focus-visible, .arch button:focus-visible, .arch input:focus-visible, .arch select:focus-visible, .arch [tabindex]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.arch input[type=number], .arch select { background: #0f0d0b; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; color: var(--ink); width: 100%; }
+.arch-chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.arch-chip[aria-pressed="true"] { background: var(--gold); color: #17140f; border-color: var(--gold); }
+.arch-slab { cursor: pointer; transition: opacity .25s, filter .25s; }
+.arch-slab:hover { filter: brightness(1.25); }
+.arch-dim { opacity: 0.35; }
+.arch-hl { mix-blend-mode: normal; }
+@keyframes arch-dash { to { stroke-dashoffset: -24; } }
+.arch-flow { stroke-dasharray: 6 6; animation: arch-dash 1.2s linear infinite; }
+.arch-paused .arch-flow { animation-play-state: paused; }
+.arch-present { position: fixed; inset: 0; z-index: 80; overflow: auto; background: var(--onyx); }
+@media (prefers-reduced-motion: reduce) { .arch-flow { animation: none; } }
+@media print {
+  .arch { background: #fff !important; color: #111 !important; }
+  .arch-card { background: #fff !important; border-color: #bbb !important; break-inside: avoid; }
+  .arch-mute { color: #444 !important; }
+  .arch-gold { color: #6b4f1d !important; }
+  .arch-noprint { display: none !important; }
+  .arch-badge { color: #111 !important; }
+  .arch-chip { color: #111 !important; }
+  .arch-section { break-before: page; padding-top: 0 !important; }
+  .arch-section:first-of-type { break-before: auto; }
+  .arch svg text { fill: #111 !important; }
+}

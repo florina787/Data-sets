@@ -92,6 +92,11 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
   // Acknowledge a newly shared age if the answer doesn't already use it.
   const newAge = learned.find((f) => f.key === "age");
   if (newAge && !corrected.length && !p.text.includes(newAge.value) && p.type !== "safety") p.text = `Thanks, I've noted that you're ${newAge.value}. ${p.text}`;
+  // She mentioned a wearable: be clear that Muse can't see it, and how to use what it shows.
+  if (/\b(wearable|smart ?watch|apple watch|oura|fitbit|garmin|whoop|fitness tracker|sleep tracker|my (watch|ring|tracker))\b/i.test(input.text) && !state.wearableNoted) {
+    p.text += "\n\nI can't see your wearable's data. If you tell me what it shows, such as your average sleep over the last few weeks, I'll take it into account. Wearable sleep figures are estimates, so trends over weeks are more useful than single nights.";
+    state.wearableNoted = true;
+  }
   if (followUp) { const a = { slot: followUp.slot, topic: e!.id, turn: state.turn, answered: false }; state.asked.push(a); state.pending = a; }
   if (p.usedOpener) state.openerTurns[p.usedOpener] = state.turn;
   if (p.disclaimer) state.disclaimerTurn = state.turn;
