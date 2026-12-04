@@ -160,7 +160,7 @@ export function JourneyPage() {
           <div><h3 className="font-display text-lg">Menopause</h3><p className="mt-1 text-muted">The final menstrual period, recognised only looking back after 12 months without a period. Most women reach it between 45 and 55 [S1]. Earlier menopause, or menopause after surgery or treatment, deserves specific medical advice.</p></div>
           <div><h3 className="font-display text-lg">Postmenopause</h3><p className="mt-1 text-muted">The years after. Some symptoms ease while bone and heart health become more important. Effective hormonal and non-hormonal treatments exist [S3]; a clinician can help you weigh them.</p></div>
         </div>
-        <ul className="mt-4 space-y-1 text-xs text-muted">{SOURCES.map((s) => <li key={s.id}>[{s.id}] <a className="underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a> · {s.publisher}, {s.year}</li>)}</ul>
+        <ul className="mt-4 space-y-1 text-xs text-muted">{SOURCES.filter((s) => ["S1", "S2", "S3"].includes(s.id)).map((s) => <li key={s.id}>[{s.id}] <a className="underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a> · {s.publisher}, {s.year}</li>)}</ul>
       </Card>
     </div>
   );

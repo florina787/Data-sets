@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build && node scripts/postbuild.mjs",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "eval": "vitest run src/__tests__/muse-eval.test.ts",
+    "check:dist": "node scripts/check-dist.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.60.0",

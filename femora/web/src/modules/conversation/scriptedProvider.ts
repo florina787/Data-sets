@@ -280,3 +280,10 @@ export const scriptedProvider: ChatProvider = {
     return { ...r, text: wantsBrief ? precise(full) : full };
   },
 };
+
+/** The reviewed companion library without the automatic closing question. Used by the Muse engine for
+ *  everyday-life conversation and her own logged data; the engine decides separately whether to ask anything. */
+export function libraryReply(ctx: ReplyContext): Reply | null {
+  const rule = RULES.find((x) => x.test.test(ctx.text.toLowerCase()));
+  return rule ? rule.reply(ctx) : null;
+}

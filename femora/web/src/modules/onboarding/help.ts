@@ -3,7 +3,7 @@ export interface Article { id: string; title: string; tags: string[]; steps: str
 
 export const ARTICLES: Article[] = [
   { id: "talk", title: "How do I talk to Muse?", tags: ["chat", "conversation", "talk", "modes", "voice", "brief"], tour: "copilot", video: "chat",
-    steps: ["Open Talk to Muse.", "Type anything and press Enter, or tap the microphone.", "Switch modes at the top, such as Emotional support or Food companion.", "Tick 'Brief answers' for short replies."] },
+    steps: ["Open Talk to Muse.", "Type anything and press Enter, or tap the microphone.", "Muse remembers what you've said in this conversation, so you can say things like \"is that normal?\".", "Tick 'Brief answers' for short replies. Open 'Privacy & history' to choose whether conversations are kept."] },
   { id: "log-food", title: "How do I log a meal?", tags: ["food", "meal", "log", "eat", "nutrition", "sugar", "scan", "photo"], tour: "food", video: "food",
     steps: ["Open Food & nutrition.", "Describe what you ate in a sentence, then press Log.", "Or tap Scan to take a photo and choose the dish.", "Edit servings in the meal list; the charts update instantly."] },
   { id: "sugar", title: "What is the sugar percentage?", tags: ["sugar", "percentage", "who"],

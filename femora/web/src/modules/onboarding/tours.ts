@@ -9,7 +9,7 @@ export const TOURS: Tour[] = [
     { target: "bell", title: "Notifications", text: "Reminders and updates arrive here. Snooze, dismiss, or tell Muse what's useful." },
     { target: "theme", title: "Make it yours", text: "Choose Onyx & Champagne, Emerald & Ivory or Midnight & Pearl, in light or dark." } ] },
   { id: "copilot", path: "/app/copilot", title: "Talking to Muse", steps: [
-    { target: "modes", title: "Conversation modes", text: "Switch between talking, menopause guidance, food, emotional support and more, mid-conversation." },
+    { target: "modes", title: "Start anywhere", text: "Pick a starter or just type. Muse keeps track of what you say and asks at most one question when it genuinely helps." },
     { target: "composer", title: "Say anything", text: "Write as much as you like, or use the microphone. Press Enter to send." },
     { target: "brief", title: "Brief answers", text: "Tick this when you want short, precise replies." } ] },
   { id: "food", path: "/app/food", title: "Logging food", steps: [

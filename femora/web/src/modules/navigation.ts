@@ -6,7 +6,7 @@ export interface NavItem { path: string; label: string; icon: typeof Home; statu
 
 export const NAV: NavItem[] = [
   { path: "/app", label: "Home", icon: Home, status: "demonstrated", summary: "Your day at a glance" },
-  { path: "/app/copilot", label: "Talk to Muse", icon: MessageCircleHeart, status: "demonstrated", milestone: 2, summary: "Your companion: 8 modes, history, consented memory, safety rules, offline or with your own llama.cpp model" },
+  { path: "/app/copilot", label: "Talk to Muse", icon: MessageCircleHeart, status: "demonstrated", milestone: 2, summary: "Conversation engine with context, follow-up intelligence, a sourced knowledge library and independent safety rules. Runs in your browser" },
   { path: "/app/food", label: "Food & nutrition", icon: Salad, status: "demonstrated", milestone: 4, summary: "Global food diary, sugar percentage, nutrient trends" },
   { path: "/app/medscan", label: "MedScan", icon: ScanLine, status: "demonstrated", summary: "Understand your lab results and check symptoms right away" },
   { path: "/app/reminders", label: "Health planner", icon: BellRing, status: "demonstrated", summary: "Medication, supplements, check-ups and appointment questions" },

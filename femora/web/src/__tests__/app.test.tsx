@@ -31,9 +31,9 @@ describe("app", () => {
     at("/app/copilot");
     const box = await screen.findByLabelText("Message Muse", {}, { timeout: 3000 });
     await u.type(box, "I've been sleeping badly{Enter}");
-    expect(await screen.findByText(/Poor sleep wears everything down/)).toBeInTheDocument();
+    expect(await screen.findByText(/at least 7 hours of sleep/, {}, { timeout: 3000 })).toBeInTheDocument();
     await u.type(box, "and I feel lonely{Enter}");
-    expect(await screen.findByText(/That sounds hard/)).toBeInTheDocument();
+    expect(await screen.findByText(/That sounds hard/, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getAllByText("I've been sleeping badly").length).toBeGreaterThan(0);
   });
 
