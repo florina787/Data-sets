@@ -38,6 +38,33 @@ Both sets are hand-written everyday questions; a test checks that none of them a
 
 Note on "1 million datasets": no million-record health conversation dataset with suitable licensing was used, and none was generated. An attempt to generate paraphrases with a hosted model was blocked in this environment, so all training phrasings are hand-written.
 
+## Menopause intelligence (symptom interview)
+
+Code is in `muse/menopause/`. The plan and audit are in [MENOPAUSE_INTELLIGENCE_PLAN.md](MENOPAUSE_INTELLIGENCE_PLAN.md), and the rules are in [CLINICAL_SAFETY.md](CLINICAL_SAFETY.md).
+
+- **Ontology v1.0.0**:
+  - 93 symptoms in 10 domains.
+  - Each symptom has synonyms (with Spanish and French), an evidence level and its own NHS sources.
+  - Each also has alternative explanations (25 shared causes, each saying how it's checked), questions and escalation rules.
+  - `validate.ts` checks references, sources, translations and banned wording (no `%` or "probability").
+- **Detection** (`detect.ts`):
+  - Rule-based, and the longest phrase wins.
+  - Negations such as "no night sweats" and "I don't have…" are recorded as absent.
+  - Figures of speech such as "tired of my boss" are ignored.
+- **Interview**:
+  - It starts in any of three ways:
+    - she asks ("help me understand my symptoms");
+    - she reports several symptoms across different areas;
+    - she reports a warning sign.
+  - Otherwise a single symptom gets its reviewed answer plus one interview question.
+  - Muse asks one question per turn, chosen by `0.35·relevance + 0.3·information gain + 0.25·safety − 0.2·burden`.
+  - A question is never repeated and can always be skipped. After 6 answers, Muse offers a summary.
+  - Changing the subject pauses the interview, and "continue the symptom check" resumes it.
+  - The stages are discovery → clarification → pattern analysis → alternative causes → evidence review → summary → follow-up.
+- **Patterns**: 10 combinations, such as tiredness with thinning hair and feeling cold. Each explains how the symptoms can relate, what is still unknown, and what a conversation can't tell. There are no probabilities or scores.
+- **Deficiency questions**: Muse explains that only a blood test can show a deficiency. It never concludes one and never suggests starting supplements.
+- **Not clinician-reviewed.** The evaluation and tests show the rules behave as written. They do not show the rules are clinically right.
+
 ## Knowledge and sources
 
 - `knowledge/` holds 23 reviewed entries plus 11 glossary terms. Each entry has patterns, a short answer, detail, care thresholds, caveats, an evidence level, emerging evidence, a review date, slots worth asking about, and a `personalize(facts)` function.
@@ -68,14 +95,14 @@ Note on "1 million datasets": no million-record health conversation dataset with
 |---|---|---|
 | Intent | 5 ms | < 1 ms |
 | Retrieval | 10 ms | < 1 ms |
-| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 208 evaluation turns |
+| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 305 evaluation turns |
 
 The UI shows each answer's timing in **About this answer**. The privacy panel shows p50/p95 when local diagnostics are on.
 
 ## Evaluation
 
-- `muse/eval/scenarios.ts` holds **157 scenarios / 208 turns** across 28 categories. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, and the founder demo conversation.
-- `muse/eval/runEval.ts` plays each scenario through the real engine. It checks intent, topic, safety level, which question is asked (if any) and required or forbidden text. On every turn it also checks: at most one question, no repeated question, every cited source resolves, and no ungrounded numbers.
+- `muse/eval/scenarios.ts` holds **221 scenarios / 305 turns**. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, the founder demo conversation, and the symptom interview (physical, emotional, cognitive, deficiency, alternative causes, evidence, safety escalations, negation, Spanish and French, skip, pause and resume, summary).
+- `muse/eval/runEval.ts` plays each scenario through the real engine. It checks intent, topic, safety level, which question is asked (if any), interview stage and question, reply chips, and required or forbidden text. On every turn it also checks: at most one question, no repeated question, every cited source resolves, and no ungrounded numbers.
 - Run it with `npm run eval`. It runs in CI before every deploy. `evals/promptfooconfig.yaml` is a portable subset for comparing providers with promptfoo.
 
 ## Status
@@ -83,7 +110,8 @@ The UI shows each answer's timing in **About this answer**. The privacy panel sh
 | Capability | Status |
 |---|---|
 | Local engine: safety, extraction, retrieval, intent, context, follow-ups, planning, quality | COMPLETE |
-| 157-scenario evaluation in CI | COMPLETE |
+| 221-scenario evaluation in CI | COMPLETE |
+| Symptom ontology (93 symptoms), adaptive interview, patterns | COMPLETE (local; not clinician-reviewed) |
 | Consent-based local storage, migration, export, delete | COMPLETE |
 | Local diagnostics (opt-in, text-free) | COMPLETE |
 | Hosted language model | BACKEND REQUIRED (adapter written and disabled; nothing deployed) |

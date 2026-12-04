@@ -1,3 +1,4 @@
+import type { InterviewState } from "../menopause/interview";
 // Core types for the Muse conversation engine. Health calculations, safety and metadata live in separate modules.
 
 export type Intent =
@@ -37,6 +38,8 @@ export interface ConversationState {
   wearableNoted?: boolean;
   /** The general health topic (MedlinePlus id) Muse last answered about, for "tell me more". */
   libTopic?: string;
+  /** The symptom interview, when one is under way (menopause/interview.ts). */
+  interview?: InterviewState;
 }
 
 export type SafetyLevel = "none" | "distress" | "crisis" | "emergency" | "urgent" | "medication" | "eating" | "abuse" | "pregnancy";
@@ -71,6 +74,8 @@ export interface Turn {
   timings: Timings;
   provider: string;
   quality: string[];          // quality-check notes (fixed issues)
+  /** Symptom interview stage and the question asked this turn, if any. */
+  interview?: { stage: string; question?: string };
 }
 
 export interface Timings { safetyMs: number; intentMs: number; contextMs: number; retrievalMs: number; planMs: number; providerMs: number; qualityMs: number; totalMs: number }

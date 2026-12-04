@@ -37,7 +37,7 @@ export function TrustPage() {
             <li>• Guideline ranges: ACC/AHA 2017 (blood pressure), American Diabetes Association (glucose, HbA1c), WHO (added sugar).</li>
             <li>• The menopause-timing model is trained on public CDC NHANES 2013–2018 data with open-source tools. Results, including weak or null findings, are published in the model card.</li>
             <li>• Organisations are listed only after their official website is checked, with the date shown.</li>
-            <li>• Muse's replies are tested automatically for warmth, safety and honesty (a 157-scenario conversation evaluation and 196 software tests).</li>
+            <li>• Muse's replies are tested automatically for warmth, safety and honesty (a 221-scenario conversation evaluation and 215 software tests).</li>
           </ul></Reveal>
       </div></section>
 

@@ -26,6 +26,11 @@ function check(e: Expect, r: Turn): string[] {
   if (e.safety && r.safety.level !== e.safety) f.push(`safety ${r.safety.level} ≠ ${e.safety}`);
   if (e.asks === false && r.followUp) f.push(`asked ${r.followUp.slot}, expected no question`);
   if (e.asks && r.followUp?.slot !== e.asks) f.push(`asked ${r.followUp?.slot ?? "nothing"} ≠ ${e.asks}`);
+  if (e.asks === false && r.interview?.question) f.push(`asked interview question ${r.interview.question}, expected no question`);
+  if (e.stage && r.interview?.stage !== e.stage) f.push(`stage ${r.interview?.stage ?? "none"} ≠ ${e.stage}`);
+  if (e.iq === false && r.interview?.question) f.push(`asked interview question ${r.interview.question}, expected none`);
+  if (e.iq && r.interview?.question !== e.iq) f.push(`interview asked ${r.interview?.question ?? "nothing"} ≠ ${e.iq}`);
+  for (const c of e.chips ?? []) if (!r.suggestions.some((x) => (typeof c === "string" ? x === c : c.test(x)))) f.push(`no chip ${c}`);
   for (const c of e.contains ?? []) if (!(typeof c === "string" ? r.text.includes(c) : c.test(r.text))) f.push(`missing ${c}`);
   for (const c of e.excludes ?? []) if (typeof c === "string" ? r.text.includes(c) : c.test(r.text)) f.push(`contains ${c}`);
   return f;
@@ -43,6 +48,11 @@ export async function runScenario(s: Scenario): Promise<TurnResult[]> {
     const failures = check(expect, turn);
     // Universal checks on every turn
     if (turn.safety.level === "none" && questions(turn.text) > 1) failures.push(`more than one question (${questions(turn.text)})`);
+    if (turn.interview?.question) {
+      const key = `interview:${turn.interview.question}`;
+      if (asked.has(key)) failures.push(`repeated question ${key}`);
+      asked.add(key);
+    }
     if (turn.followUp) {
       const key = `${turn.topic}:${turn.followUp.slot}`;
       if (asked.has(key)) failures.push(`repeated question ${key}`);

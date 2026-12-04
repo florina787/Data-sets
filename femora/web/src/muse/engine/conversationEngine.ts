@@ -19,6 +19,10 @@ import { libraryReply } from "../../modules/conversation/scriptedProvider";
 import type { ReplyContext } from "../../modules/conversation/types";
 import { CLARIFY_FALLBACK, generalHealthReply, LISTEN, listenReply, type GeneralReply } from "./generalHealth";
 import { norm } from "./text";
+import { interviewStep, appendInterviewQuestion } from "../menopause/interviewTurn";
+import { trackSymptoms } from "../menopause/interview";
+import { describeFact } from "./contextManager";
+import type { Fact } from "./types";
 
 export interface EngineInput {
   text: string;
@@ -75,14 +79,33 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
   }
 
   const brief0 = !!input.brief || !!state.preferences.brief || x.brief;
+  const firstPerson = /\b(i|i'm|i've|my|me)\b/.test(norm(input.text));
   const general = (g: GeneralReply): EngineOutput => {
+    let ivq: ReturnType<typeof appendInterviewQuestion> = null;
+    if (g.kind === "topic" && firstPerson) {
+      ivq = appendInterviewQuestion(state, input.text, brief0);
+      if (ivq) { g = { ...g, text: g.text + "\n\n" + ivq.add, suggestions: ivq.suggestions, sources: [...g.sources, ...ivq.sources] }; }
+    }
     const q = checkQuality(g.text, { brief: brief0, detailed: x.detailed, grounding: g.text + " " + input.text, allowQuestion: true, userText: input.text,
       recentAssistant: input.history.filter((m) => m.role === "assistant").slice(-3).map((m) => m.text) });
     state.libTopic = g.kind === "topic" || g.kind === "more" ? g.topic!.id : g.kind === "clarify" ? state.libTopic : undefined;
     state.pending = undefined;
     return { state, turn: { ...base, text: q.text, type: g.kind === "topic" ? "factual" : g.kind === "more" ? "detailed" : g.kind === "clarify" ? "clarify" : "emotional",
-      sources: g.sources, suggestions: g.suggestions, confidence: g.confidence, timings: sw.done(), provider: g.kind === "topic" || g.kind === "more" ? "muse-health-library" : "muse-local", quality: q.notes } };
+      sources: g.sources, suggestions: g.suggestions, confidence: g.confidence, timings: sw.done(), provider: g.kind === "topic" || g.kind === "more" ? "muse-health-library" : "muse-local", quality: q.notes,
+      interview: state.interview ? { stage: state.interview.stage, question: ivq?.question?.id } : undefined } };
   };
+
+  // 3a. The symptom interview: starting it, answering or skipping its question, or asking for a summary,
+  // other explanations, the evidence, or whether it could be a deficiency.
+  const facts = (Object.values(state.facts) as Fact[]).filter((f) => f.key !== "country").map(describeFact);
+  const iv = interviewStep({ text: input.text, state, intent, firstPerson, brief: brief0, hasReviewedTopic: !!e, facts });
+  if (!iv) trackSymptoms(state, input.text);
+  if (iv) {
+    state.pending = undefined;
+    const q = checkQuality(iv.text, { brief: false, detailed: true, grounding: iv.text + " " + input.text, allowQuestion: true, userText: input.text });
+    return { state, turn: { ...base, text: q.text, type: iv.type, sources: [...new Set(iv.sources)], suggestions: iv.suggestions, confidence: "high", timings: sw.done(), provider: "muse-interview", quality: q.notes,
+      interview: { stage: state.interview!.stage, question: iv.question?.id } } };
+  }
 
   // 3b. "I just need to talk": listen first, whatever else is on the page.
   if (!e && LISTEN.test(norm(input.text))) return general(listenReply(input.text, state));
@@ -123,6 +146,12 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
     state.wearableNoted = true;
   }
   if (followUp) { const a = { slot: followUp.slot, topic: e!.id, turn: state.turn, answered: false }; state.asked.push(a); state.pending = a; }
+  // No question of its own: let the symptom interview ask the most useful one.
+  let ivq: ReturnType<typeof appendInterviewQuestion> = null;
+  if (!followUp && firstPerson && x.hypotheticalAge === undefined && ["personal-health", "symptom-explanation", "cycle", "menopause", "follow-up"].includes(intent) && ["factual", "personal-concern", "detailed"].includes(p.type)) {
+    ivq = appendInterviewQuestion(state, input.text, brief);
+    if (ivq) { p.text += "\n\n" + ivq.add; p.suggestions = ivq.suggestions; p.sources = [...p.sources, ...ivq.sources]; }
+  }
   if (p.usedOpener) state.openerTurns[p.usedOpener] = state.turn;
   if (p.disclaimer) state.disclaimerTurn = state.turn;
   sw.lap("planMs");
@@ -142,11 +171,12 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
 
   // 7. Quality: one question at most, no echoes, within length budget, numbers grounded.
   const recentAssistant = input.history.filter((m) => m.role === "assistant").slice(-3).map((m) => m.text);
-  const qopts = { brief, detailed: x.detailed, grounding, allowQuestion: !!followUp || p.type === "clarify" || p.type === "summary" || p.type === "greeting", userText: input.text, recentAssistant };
+  const qopts = { brief, detailed: x.detailed, grounding, allowQuestion: !!followUp || !!ivq?.question || p.type === "clarify" || p.type === "summary" || p.type === "greeting", userText: input.text, recentAssistant };
   let q = checkQuality(text, qopts);
   if (q.ungroundedNumbers.length && provider !== localProvider) { q = checkQuality(p.text, qopts); providerId = `${localProvider.meta.id} (grounding fallback)`; }
   sw.lap("qualityMs");
 
   return { state, turn: { ...base, text: q.text, type: p.type, sources: p.sources, suggestions: p.suggestions, followUp: followUp ? { slot: followUp.slot, question: followUp.question, why: followUp.why } : undefined,
-    confidence: p.confidence, timings: sw.done(), provider: providerId, quality: error ? [...q.notes, `provider-error:${error}`] : q.notes } };
+    confidence: p.confidence, timings: sw.done(), provider: providerId, quality: error ? [...q.notes, `provider-error:${error}`] : q.notes,
+    interview: state.interview ? { stage: state.interview.stage, question: ivq?.question?.id } : undefined } };
 }

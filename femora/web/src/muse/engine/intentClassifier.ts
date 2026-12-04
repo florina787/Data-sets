@@ -61,7 +61,7 @@ export function classify(raw: string, x: Extraction, hits: Hit[], s: Conversatio
   }
   if (hasTerm) return r("terminology", 0.7);
   if (/\b(joke|laugh|funny|story|stories|inspire|cheer me up|lonely|alone|husband|partner|wife|kids|children|daughter|son|work|job|boss|garden|friend|grief|mother|mom|mum|confiden|guilty|invisible|body image|hair)\w*/.test(t)) { sig.push("companion-topic"); return r("companion", 0.7); }
-  if (firstPerson && /\b(feel|feeling|sad|anxious|overwhelmed|stressed|lonely)\b/.test(t)) return r("emotional-support", 0.65);
+  if (firstPerson && /\b(feel|feeling|sad|anxious|overwhelmed|stressed|lonely)\b/.test(t) && !/\bfeel(ing|s)? (so |really |very )?(dizzy|faint|sick|nauseous|unwell|ill|hot|cold|weak|breathless|shaky|lightheaded|light-headed|tired|exhausted)\b/.test(t)) return r("emotional-support", 0.65);
   if (/^(how (do|can) i|where (do|can) i|show me how|help me (use|find|set))\b/.test(t)) { sig.push("app-help"); return r("companion", 0.6); }
   sig.push("no-topic");
   return r("ambiguous", 0.4);

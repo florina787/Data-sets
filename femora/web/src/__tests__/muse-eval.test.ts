@@ -4,7 +4,7 @@ import { SCENARIOS } from "../muse/eval/scenarios";
 
 describe("Muse conversation evaluation", () => {
   it("has at least 100 scenarios, many multi-turn", () => {
-    expect(SCENARIOS.length).toBeGreaterThanOrEqual(100);
+    expect(SCENARIOS.length).toBeGreaterThanOrEqual(200);
     expect(SCENARIOS.filter((s) => s.turns.length > 1).length).toBeGreaterThanOrEqual(25);
     expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(SCENARIOS.length);
   });
