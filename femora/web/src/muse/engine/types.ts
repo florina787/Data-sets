@@ -35,6 +35,8 @@ export interface ConversationState {
   safety?: { level: SafetyLevel; turn: number };
   lastIntent?: Intent;
   wearableNoted?: boolean;
+  /** The general health topic (MedlinePlus id) Muse last answered about, for "tell me more". */
+  libTopic?: string;
 }
 
 export type SafetyLevel = "none" | "distress" | "crisis" | "emergency" | "urgent" | "medication" | "eating" | "abuse" | "pregnancy";

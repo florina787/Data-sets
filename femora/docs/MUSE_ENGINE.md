@@ -19,6 +19,25 @@ Each user message passes through these stages, in this order (`engine/conversati
 | 9 | Quality | `engine/responseQuality.ts` | Removes sentences repeated from recent replies, echoes of the user's question, extra questions (one at most), dismissive phrasing ("just relax"), and enforces a length budget (brief 480 / normal 1,600 / detailed 2,800 characters). It also reports ungrounded numbers. |
 | 10 | Metadata | `engine/metadataManager.ts` | Builds an operational event with intent, topic, response type, latency, provider and safety level. It **never** includes message text, facts, a summary, a name or an age (`FORBIDDEN_METADATA_FIELDS`). |
 
+## General health library (1,017 topics)
+
+When the reviewed women's-health library has no answer, Muse no longer falls back to "tell me more". It now:
+
+1. **Listens** when someone says "I just need to talk", "can I vent" or shares a feeling with no health topic (`engine/generalHealth.ts`).
+2. **Finds the closest general health topic** among the **1,017 English MedlinePlus health topics** from the U.S. National Library of Medicine. MedlinePlus states that health-topic summaries are in the public domain. `web/scripts/build_health_library.py` turns the official XML (https://medlineplus.gov/xml.html, file dated 2026-12-04) into `library/healthTopics.json`. Only titles, synonyms, summaries and page URLs are used; copyrighted linked content is not copied. The answer is labelled as general information from MedlinePlus, cites the page, and says it is not a diagnosis.
+3. **Asks a helpful clarifying question** naming the nearest topics when it isn't sure, or offering what it can talk about.
+
+The topic finder is a **multinomial naive Bayes classifier** over word and word-pair features (`library/healthLibrary.ts`). It is trained in the browser, on first use, from 5,300+ weighted examples: topic titles, MedlinePlus synonyms, distinctive summary words, and a hand-written lexicon of about 1,100 everyday symptom phrasings across 220+ topics (`library/symptomLexicon.ts`). It is not a language model and makes no network calls; the topics file loads as a separate chunk only when needed.
+
+| Evaluation set | Queries | Top-1 | Top-3 |
+|---|---|---|---|
+| Development (`eval/devQueries.ts`; used for tuning, so optimistic) | 197 | 94% | 98% |
+| **Test** (`eval/testQueries.ts`; written after tuning, never used to change the model) | 80 | **81%** | **89%** |
+
+Both sets are hand-written everyday questions; a test checks that none of them appears in the training lexicon. They are small and written by one author, so these figures are indicative, not a clinical or population-level validation. Safety rules still run first on every message.
+
+Note on "1 million datasets": no million-record health conversation dataset with suitable licensing was used, and none was generated. An attempt to generate paraphrases with a hosted model was blocked in this environment, so all training phrasings are hand-written.
+
 ## Knowledge and sources
 
 - `knowledge/` holds 23 reviewed entries plus 11 glossary terms. Each entry has patterns, a short answer, detail, care thresholds, caveats, an evidence level, emerging evidence, a review date, slots worth asking about, and a `personalize(facts)` function.
@@ -49,13 +68,13 @@ Each user message passes through these stages, in this order (`engine/conversati
 |---|---|---|
 | Intent | 5 ms | < 1 ms |
 | Retrieval | 10 ms | < 1 ms |
-| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 190 evaluation turns |
+| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 208 evaluation turns |
 
 The UI shows each answer's timing in **About this answer**. The privacy panel shows p50/p95 when local diagnostics are on.
 
 ## Evaluation
 
-- `muse/eval/scenarios.ts` holds **141 scenarios / 190 turns** across 28 categories. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, and the founder demo conversation.
+- `muse/eval/scenarios.ts` holds **157 scenarios / 208 turns** across 28 categories. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, and the founder demo conversation.
 - `muse/eval/runEval.ts` plays each scenario through the real engine. It checks intent, topic, safety level, which question is asked (if any) and required or forbidden text. On every turn it also checks: at most one question, no repeated question, every cited source resolves, and no ungrounded numbers.
 - Run it with `npm run eval`. It runs in CI before every deploy. `evals/promptfooconfig.yaml` is a portable subset for comparing providers with promptfoo.
 
@@ -64,7 +83,7 @@ The UI shows each answer's timing in **About this answer**. The privacy panel sh
 | Capability | Status |
 |---|---|
 | Local engine: safety, extraction, retrieval, intent, context, follow-ups, planning, quality | COMPLETE |
-| 141-scenario evaluation in CI | COMPLETE |
+| 157-scenario evaluation in CI | COMPLETE |
 | Consent-based local storage, migration, export, delete | COMPLETE |
 | Local diagnostics (opt-in, text-free) | COMPLETE |
 | Hosted language model | BACKEND REQUIRED (adapter written and disabled; nothing deployed) |

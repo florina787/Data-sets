@@ -17,6 +17,8 @@ import type { MuseProvider } from "../providers/types";
 import { MUSE_SYSTEM_PROMPT } from "../prompts/museSystemPrompt";
 import { libraryReply } from "../../modules/conversation/scriptedProvider";
 import type { ReplyContext } from "../../modules/conversation/types";
+import { CLARIFY_FALLBACK, generalHealthReply, LISTEN, listenReply, type GeneralReply } from "./generalHealth";
+import { norm } from "./text";
 
 export interface EngineInput {
   text: string;
@@ -72,6 +74,19 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
       actions: safety.level === "crisis" || safety.level === "abuse" ? [{ kind: "open", label: "Open Guardian", payload: "/app/guardian" }] : undefined } };
   }
 
+  const brief0 = !!input.brief || !!state.preferences.brief || x.brief;
+  const general = (g: GeneralReply): EngineOutput => {
+    const q = checkQuality(g.text, { brief: brief0, detailed: x.detailed, grounding: g.text + " " + input.text, allowQuestion: true, userText: input.text,
+      recentAssistant: input.history.filter((m) => m.role === "assistant").slice(-3).map((m) => m.text) });
+    state.libTopic = g.kind === "topic" || g.kind === "more" ? g.topic!.id : g.kind === "clarify" ? state.libTopic : undefined;
+    state.pending = undefined;
+    return { state, turn: { ...base, text: q.text, type: g.kind === "topic" ? "factual" : g.kind === "more" ? "detailed" : g.kind === "clarify" ? "clarify" : "emotional",
+      sources: g.sources, suggestions: g.suggestions, confidence: g.confidence, timings: sw.done(), provider: g.kind === "topic" || g.kind === "more" ? "muse-health-library" : "muse-local", quality: q.notes } };
+  };
+
+  // 3b. "I just need to talk": listen first, whatever else is on the page.
+  if (!e && LISTEN.test(norm(input.text))) return general(listenReply(input.text, state));
+
   // 4. Everyday conversation and her own records come from the reviewed companion library.
   if ((intent === "personal-data" || intent === "companion" || (intent === "emotional-support" && !e)) && input.appData) {
     const lib = libraryReply({ ...input.appData, text: input.text, mode: intent === "emotional-support" ? "emotional" : "talk", history: [] });
@@ -82,6 +97,16 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
         actions: lib.actions?.filter((a) => a.kind !== "joy") as Turn["actions"] } };
     }
   }
+
+  // 4b. Not in the reviewed women's-health library: feelings get a listening reply; health questions get the
+  // closest of 1,000+ general health topics; anything else gets a helpful clarification, never a dead end.
+  if (!e && !["greeting", "thanks", "summary", "personal-data"].includes(intent) && !(intent === "terminology" && term)) {
+    if (intent === "emotional-support") return general(listenReply(input.text, state, true));
+    const g = await generalHealthReply(input.text, state, state.facts, x.detailed, brief0);
+    sw.lap("retrievalMs");
+    return general(g ?? CLARIFY_FALLBACK);
+  }
+  state.libTopic = undefined;
 
   // 5. Follow-up decision and response plan.
   const brief = !!input.brief || !!state.preferences.brief || x.brief;

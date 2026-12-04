@@ -1,5 +1,6 @@
 // Every source Muse may cite. Each item is a real, public document. Content in knowledge/ refers to these ids,
 // so sources can be updated without touching conversation logic. Reviewed = when this entry was last checked.
+import { healthLibrary, MEDLINEPLUS_PREFIX } from "../library/healthLibrary";
 export type SourceKind = "public-health" | "guideline" | "medical-org" | "peer-reviewed" | "research-study" | "support-service";
 export interface Source { id: string; title: string; publisher: string; year: number; url: string; kind: SourceKind; reviewed: string }
 
@@ -42,4 +43,9 @@ export const SOURCES: Source[] = [
 ];
 
 const byId = new Map(SOURCES.map((s) => [s.id, s]));
-export const sourceById = (id: string) => byId.get(id);
+/** Resolves registry ids, and "mplus:<id>" ids for MedlinePlus health topics once the general library has loaded. */
+export const sourceById = (id: string): Source | undefined => {
+  if (!id.startsWith(MEDLINEPLUS_PREFIX)) return byId.get(id);
+  const lib = healthLibrary(); const t = lib?.byId.get(id.slice(MEDLINEPLUS_PREFIX.length));
+  return t ? { id, title: t.t, publisher: "MedlinePlus, U.S. National Library of Medicine", year: Number(lib!.generated.slice(6, 10)) || 2026, url: t.u, kind: "public-health", reviewed: lib!.generated } : undefined;
+};

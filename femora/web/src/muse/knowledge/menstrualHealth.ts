@@ -51,7 +51,7 @@ export const MENSTRUAL: KnowledgeEntry[] = [
   },
   {
     id: "heavy-periods", title: "Heavy periods", category: "menstrual",
-    patterns: ["heavy period", "heavy periods", "heavy bleeding", "heavy flow", "flooding", "clots", "blood clots", "soaking", "bleeding through", "changing pad", "changing tampon", "menorrhagia", "periods are heavy", "period is heavy", "really heavy", "very heavy", "heavy"],
+    patterns: ["heavy period", "heavy periods", "heavy bleeding", "heavy flow", "flooding", "clots", "blood clots", "soaking", "bleeding through", "changing pad", "changing tampon", "menorrhagia", "blood loss", "losing a lot of blood", "bleeding a lot", "bleeding heavily", "lots of blood", "periods are heavy", "period is heavy", "really heavy", "very heavy", "heavy"],
     short: "Periods are generally considered heavy when they disrupt daily life: for example needing to change a pad or tampon every one to two hours, passing clots larger than about 2.5 cm, or bleeding for more than 7 days.",
     detail: [
       "Heavy bleeding is common and often has no serious cause, but it can come from fibroids, polyps, endometriosis or adenomyosis, hormonal changes (including perimenopause), some medicines or bleeding disorders.",

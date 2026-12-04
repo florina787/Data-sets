@@ -4,7 +4,7 @@
 
 <br>
 
-![Tests](https://img.shields.io/badge/tests-191%20passing-2f6a4a?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-196%20passing-2f6a4a?style=for-the-badge)
 ![Evals](https://img.shields.io/badge/agent%20evals-15%2F15-2f6a4a?style=for-the-badge)
 ![Accessibility](https://img.shields.io/badge/Lighthouse%20a11y-100-2f6a4a?style=for-the-badge)
 ![React](https://img.shields.io/badge/React%2019-17140f?style=for-the-badge&logo=react&logoColor=e7cf9f)
@@ -345,7 +345,7 @@ flowchart TB
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'pie1':'#17140f','pie2':'#7c5f2b','pie3':'#2f6a4a','pie4':'#b5654a','pie5':'#6b645a','pie6':'#d7b57a','pie7':'#4a3c28','pie8':'#3b5b8c','pie9':'#6b4c8a','pie10':'#a3542c','pie11':'#8a8170','pieTitleTextSize':'20px','pieSectionTextColor':'#f7f1e6','fontFamily':'Georgia'}}}%%
-pie showData title 191 automated tests
+pie showData title 196 automated tests
     "Companion quality (warmth, no dismissal, no diagnosis)" : 34
     "Planner, notifications, MedScan, discovery, llama.cpp" : 30
     "Muse engine: safety, context, follow-ups, storage, providers" : 25
@@ -356,10 +356,13 @@ pie showData title 191 automated tests
     "Sisterhood map & onboarding" : 12
     "Conversation routing & citations" : 11
     "Nutrition engine" : 6
-    "Muse evaluation (141 multi-turn scenarios)" : 2
+    "Muse evaluation (157 multi-turn scenarios)" : 2
+    "General health library (1,017 topics)" : 5
 ```
 
-Plus a **141-scenario, 190-turn Muse conversation evaluation** (intent, context, follow-ups, safety, grounding, latency) that runs in CI before every deploy, and a portable [promptfoo](evals/README.md) subset. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md). The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
+When a question falls outside the reviewed women's-health library, Muse answers from **1,017 public-domain MedlinePlus health topics** using a small classifier trained in the browser (81% top-1 / 89% top-3 on an untouched test set), or listens if you just want to talk. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md#general-health-library-1017-topics).
+
+Plus a **157-scenario, 208-turn Muse conversation evaluation** (intent, context, follow-ups, safety, grounding, latency) that runs in CI before every deploy, and a portable [promptfoo](evals/README.md) subset. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md). The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
 
 ---
 
@@ -420,7 +423,7 @@ npm run dev        # http://127.0.0.1:5174
 ```
 
 ```bash
-npm test           # 191 tests
+npm test           # 196 tests
 npm run eval       # Muse conversation evaluation
 npm run build      # production build
 ```
@@ -461,7 +464,7 @@ femora/
 │   │   └── …                medscan, opportunities, connections, muse
 │   ├── src/muse/            Muse conversation engine, knowledge, storage, providers, evaluation
 │   ├── src/architecture/    leadership architecture showcase
-│   └── src/__tests__/       191 tests
+│   └── src/__tests__/       196 tests
 ├── ml/                      NHANES pipeline + model card
 ├── evals/                   promptfoo agent evaluations
 ├── training/                companion dialogues
