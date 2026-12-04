@@ -17,7 +17,7 @@ import type { MuseProvider } from "../providers/types";
 import { MUSE_SYSTEM_PROMPT } from "../prompts/museSystemPrompt";
 import { libraryReply } from "../../modules/conversation/scriptedProvider";
 import type { ReplyContext } from "../../modules/conversation/types";
-import { CLARIFY_FALLBACK, generalHealthReply, LISTEN, listenReply, type GeneralReply } from "./generalHealth";
+import { bloodClarify, bloodUnclear, CLARIFY_FALLBACK, generalHealthReply, LISTEN, listenReply, type GeneralReply } from "./generalHealth";
 import { norm } from "./text";
 import { interviewStep, appendInterviewQuestion } from "../menopause/interviewTurn";
 import { trackSymptoms } from "../menopause/interview";
@@ -109,6 +109,8 @@ export async function respond(input: EngineInput): Promise<EngineOutput> {
 
   // 3b. "I just need to talk": listen first, whatever else is on the page.
   if (!e && LISTEN.test(norm(input.text))) return general(listenReply(input.text, state));
+  // 3c. Blood without a location: ask where before answering.
+  if (!e && bloodUnclear(input.text)) return general(bloodClarify());
 
   // 4. Everyday conversation and her own records come from the reviewed companion library.
   if ((intent === "personal-data" || intent === "companion" || (intent === "emotional-support" && !e)) && input.appData) {

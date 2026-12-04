@@ -34,6 +34,18 @@
 
 The exact regular expressions are in `ontology.ts`. The source links and the dates they were checked are in `muse/data/sourceRegistry.ts`.
 
+## Blood without a location
+
+When a message mentions blood or bleeding without saying where ("I saw blood stains"), Muse doesn't guess. It gives the emergency signs and asks where the blood was. Each answer chip leads to the right advice:
+
+| Where | What Muse does | Source |
+|---|---|---|
+| Underwear, between periods | Vaginal bleeding information; the interview's bleeding rules apply | MedlinePlus, NHS |
+| In pee | Urgent: ask for an urgent appointment, even if it happened once | NHS: Blood in urine |
+| Coughing up | Urgent; emergency number if it's more than a few spots, or with breathlessness or chest pain | NHS: Coughing up blood |
+| Black or dark red poo, bloody diarrhoea | Urgent; emergency number if bleeding won't stop or there are large clots | NHS: Bleeding from the bottom |
+| After menopause | Should be checked by a clinician soon | NHS: Postmenopausal bleeding |
+
 ## Content rules the code enforces
 
 - **No diagnosis.**
@@ -65,7 +77,7 @@ The exact regular expressions are in `ontology.ts`. The source links and the dat
 ## Verification
 
 - `src/__tests__/menopause-intelligence.test.ts`: knowledge validation, detection and negation, question ordering, escalations, and checks that there is no diagnosis, probability or supplement advice.
-- `src/muse/eval/scenarios.ts`: 221 scenarios (305 turns), including interview safety cases. One example: palpitations, then "yes, with chest pain", gives an emergency reply. A crisis message in the middle of the interview still goes to crisis support.
+- `src/muse/eval/scenarios.ts`: 230 scenarios (318 turns), including interview safety cases. One example: palpitations, then "yes, with chest pain", gives an emergency reply. A crisis message in the middle of the interview still goes to crisis support.
 
 These tests check that the rules behave as written. They do **not** show that the rules are clinically complete or correct. That needs review by a qualified clinician, which has not happened.
 

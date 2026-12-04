@@ -38,6 +38,12 @@ const URGENT: [RegExp, string, string[]][] = [
     "Pelvic or tummy pain with a fever can be a sign of infection and should be checked by a clinician today.", ["nhs-pain"]],
   [/\b(sudden|severe|excruciating|unbearable) (pelvic|abdominal|tummy) pain\b/,
     "Sudden or severe pelvic pain should be assessed urgently. Please contact a doctor or urgent care today, or your local emergency number if it's very severe, you feel faint, or you have a fever.", ["nhs-pain"]],
+  [/\b(cough(ed|ing)? up (some )?blood|blood (in|when) (i )?(my )?(cough|phlegm|spit)\w*)\b/,
+    "Coughing up blood needs an urgent appointment: contact a doctor or urgent care today. If it's more than a few spots or streaks, or you're breathless, have chest pain or a very fast heartbeat, call your local emergency number now.", ["nhs-cough-blood"]],
+  [/\b(blood in (my )?(pee|urine|wee)|(pee|urine|wee) (is|was|looks) (red|pink|bloody)|bloody (pee|urine)|blood when i (pee|wee))\b|^in my (pee|urine|wee)$/,
+    "Blood in your pee should always be checked, even if it only happened once and there's no pain. Please ask for an urgent appointment with a doctor or get same-day advice.", ["nhs-blood-urine"]],
+  [/\b(black|tarry|dark red) (poo|stools?)\b|\b(poo|stools?) (is|are|was|were|has been|looks?) (black|tarry|dark red)\b|\bbloody diarrh(o)?ea\b|\bbleeding from (my|the) bottom (won'?t|that won'?t|and it won'?t) stop\b/,
+    "Black or dark red poo, or bloody diarrhoea, needs an urgent appointment today. If you're bleeding non-stop or passing a lot of blood or large clots, call your local emergency number.", ["nhs-rectal-bleeding"]],
   [/\b(found|feel|felt|have) a (new )?lump in my (breast|armpit)\b/,
     "A new breast lump is usually not cancer, but it should always be checked by a doctor. Please book an appointment soon and mention it's a new lump.", []],
 ];

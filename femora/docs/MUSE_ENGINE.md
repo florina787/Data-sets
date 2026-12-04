@@ -95,13 +95,13 @@ Code is in `muse/menopause/`. The plan and audit are in [MENOPAUSE_INTELLIGENCE_
 |---|---|---|
 | Intent | 5 ms | < 1 ms |
 | Retrieval | 10 ms | < 1 ms |
-| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 305 evaluation turns |
+| Whole turn (local) | 60 ms | p50 ≈ 0.5 ms, p95 ≈ 1.3 ms over 318 evaluation turns |
 
 The UI shows each answer's timing in **About this answer**. The privacy panel shows p50/p95 when local diagnostics are on.
 
 ## Evaluation
 
-- `muse/eval/scenarios.ts` holds **221 scenarios / 305 turns**. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, the founder demo conversation, and the symptom interview (physical, emotional, cognitive, deficiency, alternative causes, evidence, safety escalations, negation, Spanish and French, skip, pause and resume, summary).
+- `muse/eval/scenarios.ts` holds **230 scenarios / 318 turns**. These include simple and terminology questions, irregular cycles, perimenopause, fatigue and sleep, emotional support, research, diagnosis requests, medication, emergencies, urgent symptoms, crisis (direct, indirect, ambiguous, third-person), false positives, corrections, contradictions, incomplete messages, topic changes, summaries, long conversations, preferences, the founder demo conversation, and the symptom interview (physical, emotional, cognitive, deficiency, alternative causes, evidence, safety escalations, negation, Spanish and French, skip, pause and resume, summary), and blood mentioned without a location (Muse asks where before answering).
 - `muse/eval/runEval.ts` plays each scenario through the real engine. It checks intent, topic, safety level, which question is asked (if any), interview stage and question, reply chips, and required or forbidden text. On every turn it also checks: at most one question, no repeated question, every cited source resolves, and no ungrounded numbers.
 - Run it with `npm run eval`. It runs in CI before every deploy. `evals/promptfooconfig.yaml` is a portable subset for comparing providers with promptfoo.
 
@@ -110,7 +110,7 @@ The UI shows each answer's timing in **About this answer**. The privacy panel sh
 | Capability | Status |
 |---|---|
 | Local engine: safety, extraction, retrieval, intent, context, follow-ups, planning, quality | COMPLETE |
-| 221-scenario evaluation in CI | COMPLETE |
+| 230-scenario evaluation in CI | COMPLETE |
 | Symptom ontology (93 symptoms), adaptive interview, patterns | COMPLETE (local; not clinician-reviewed) |
 | Consent-based local storage, migration, export, delete | COMPLETE |
 | Local diagnostics (opt-in, text-free) | COMPLETE |

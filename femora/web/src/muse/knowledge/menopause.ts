@@ -88,7 +88,7 @@ export const MENOPAUSE: KnowledgeEntry[] = [
   },
   {
     id: "postmenopausal-bleeding", title: "Bleeding after menopause", category: "menopause",
-    patterns: ["postmenopausal bleeding", "post menopausal bleeding", "bleeding after menopause", "spotting after menopause", "period came back", "bleeding after a year"],
+    patterns: ["postmenopausal bleeding", "post menopausal bleeding", "bleeding after menopause", "spotting after menopause", "period came back", "bleeding after a year", "bleeding after my periods stopped", "bleeding after my periods had stopped", "bleeding since my periods stopped"],
     short: "Any bleeding or spotting after 12 months without a period should be checked by a clinician, even if it's light or only happened once.",
     detail: [
       "It's often caused by something treatable, such as thinning of the vaginal or womb lining, or polyps. But it needs to be checked because it can occasionally be a sign of cancer of the womb lining, which is more treatable when found early.",

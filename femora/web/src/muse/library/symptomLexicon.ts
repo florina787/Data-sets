@@ -4,7 +4,7 @@
 // never used for training.
 export const SYMPTOM_LEXICON: [string, string[]][] = [
   // Women's health, cycles, menopause
-  ["Vaginal Bleeding", ["heavy bleeding", "bleeding heavily", "flooding", "passing clots", "bleeding through my clothes", "lots of blood", "abnormal bleeding", "blood loss is abnormal", "bleeding between periods", "spotting between periods", "bleeding after sex", "unusual vaginal bleeding", "bleeding that won't stop", "irregular bleeding", "bleeding a lot", "losing a lot of blood", "bleeding more than usual", "bleeding for weeks", "brown discharge between periods", "bleeding after intercourse"]],
+  ["Vaginal Bleeding", ["heavy bleeding", "bleeding heavily", "flooding", "passing clots", "bleeding through my clothes", "lots of blood", "abnormal bleeding", "blood loss is abnormal", "bleeding between periods", "spotting between periods", "bleeding after sex", "unusual vaginal bleeding", "bleeding that won't stop", "irregular bleeding", "bleeding a lot", "losing a lot of blood", "bleeding more than usual", "bleeding for weeks", "brown discharge between periods", "bleeding after intercourse", "blood on my underwear", "on my underwear between periods", "blood stains on my underwear", "spots of blood in my underwear", "bleeding after my periods had stopped", "after my periods had stopped"]],
   ["Menstruation", ["periods are all over the place", "irregular periods", "periods coming closer together", "my period", "periods", "monthly bleeding", "menstrual cycle", "time of the month", "late period", "missed period", "period is late", "no period", "periods stopped", "short periods", "long periods", "period came twice this month"]],
   ["Period Pain", ["period cramps", "cramps during my period", "painful periods", "menstrual cramps", "dysmenorrhea", "tummy cramps on my period"]],
   ["Premenstrual Syndrome", ["moody before my period", "bloated before my period", "pms", "pmdd", "tender breasts before period", "irritable before my period"]],
@@ -133,7 +133,8 @@ export const SYMPTOM_LEXICON: [string, string[]][] = [
   ["Heartburn", ["heartburn", "acid reflux", "burning in my chest after eating"]],
   ["GERD", ["gerd", "reflux every day", "acid coming up"]],
   ["Indigestion", ["indigestion", "upset stomach after meals", "dyspepsia"]],
-  ["Gastrointestinal Bleeding", ["blood in my stool", "black stools", "bloody poo", "vomiting blood"]],
+  ["Urine and Urination", ["blood in my pee", "blood in my urine", "in my pee", "pink or red pee", "blood when i pee"]],
+  ["Gastrointestinal Bleeding", ["blood in my stool", "blood in my poo", "in my poo or on toilet paper", "blood on the toilet paper", "blood when i wipe", "black stools", "bloody poo", "vomiting blood"]],
   ["Hemorrhoids", ["piles", "haemorrhoids", "hemorrhoids", "itchy bottom and bleeding"]],
   ["Celiac Disease", ["coeliac", "celiac", "gluten makes me ill"]],
   ["Lactose Intolerance", ["milk gives me", "dairy gives me gas", "dairy upsets my stomach", "lactose intolerant"]],
@@ -180,7 +181,7 @@ export const SYMPTOM_LEXICON: [string, string[]][] = [
   // Breathing, ENT, eyes, mouth
   ["Breathing Problems", ["breathless on stairs", "puffed out walking", "get winded easily", "short of breath", "breathless", "can't catch my breath", "out of breath easily"]],
   ["Asthma", ["wheezy", "tight wheezy chest", "inhaler", "asthma", "wheezing"]],
-  ["Cough", ["cough won't go away", "nagging cough", "tickly cough", "cough", "coughing", "can't stop coughing", "chesty cough"]],
+  ["Cough", ["cough won't go away", "coughed up blood", "coughing up blood", "when i coughed", "nagging cough", "tickly cough", "cough", "coughing", "can't stop coughing", "chesty cough"]],
   ["Common Cold", ["cold", "runny nose", "blocked nose", "sniffles"]],
   ["Flu", ["flu", "influenza", "fever and body aches"]],
   ["COVID-19 (Coronavirus Disease 2019)", ["covid", "coronavirus"]],

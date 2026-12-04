@@ -356,14 +356,14 @@ pie showData title 215 automated tests
     "Sisterhood map & onboarding" : 12
     "Conversation routing & citations" : 11
     "Nutrition engine" : 6
-    "Muse evaluation (221 multi-turn scenarios)" : 2
+    "Muse evaluation (230 multi-turn scenarios)" : 2
     "General health library (1,017 topics)" : 5
     "Menopause intelligence: ontology, interview, safety rules" : 19
 ```
 
 When a question falls outside the reviewed women's-health library, Muse answers from **1,017 public-domain MedlinePlus health topics** using a small classifier trained in the browser (81% top-1 / 89% top-3 on an untouched test set), or listens if you just want to talk. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md#general-health-library-1017-topics).
 
-Plus a **221-scenario, 305-turn Muse conversation evaluation** (intent, context, follow-ups, safety, grounding, latency) that runs in CI before every deploy, and a portable [promptfoo](evals/README.md) subset. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md). The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
+Plus a **230-scenario, 318-turn Muse conversation evaluation** (intent, context, follow-ups, safety, grounding, latency) that runs in CI before every deploy, and a portable [promptfoo](evals/README.md) subset. See [MUSE_ENGINE.md](docs/MUSE_ENGINE.md). The very first evaluation run caught a real safety gap: *"I don't want to live anymore"* wasn't recognised as a crisis. It's fixed and now guarded by tests.
 
 ---
 

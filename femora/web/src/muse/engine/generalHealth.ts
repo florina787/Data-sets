@@ -39,6 +39,15 @@ export const listenReply = (text: string, s: ConversationState, feelings = false
     suggestions: feelings ? ["I just need to talk", "Give me a few small ideas", "Help me feel calmer"] : ["I've had a hard week", "I'm worried about my health", "I feel overwhelmed"] };
 };
 
+// "I saw blood stains" doesn't say where the blood was, and the right advice depends entirely on that. Ask, with
+// the emergency signs up front, instead of guessing from a single word (it once matched "port-wine stains").
+const BLOOD_SEEN = /\b(blood|bleeding|bled|bloodstains?|bloody)\b/;
+const BLOOD_WHERE = /\b(periods?|menstrua\w*|vagina\w*|underwear|pants|knickers|panties|pads?|tampons?|liners?|sheets|sex|menopaus\w*|spotting|urine|pee\w*|wee|urinat\w*|stools?|poo\w*|bowel\w*|toilet|wip(e|ing)|bottom|rect\w*|cough\w*|sputum|phlegm|nose\w*|gums?|teeth|tooth|brush\w*|vomit\w*|throw\w*|sick|cuts?|wound|pressure|sugar|glucose|tests?|type|donat\w*|clots?|heavy|heavily|eyes?|nipples?|breasts?|bruis\w*|count|cells?|transfusion|thinners?|vessels?|circulation|lose|losing|loss)\b/;
+export const bloodUnclear = (raw: string) => { const t = norm(raw); return BLOOD_SEEN.test(t) && !BLOOD_WHERE.test(t) && t.split(/\s+/).length <= 14; };
+export const bloodClarify = (): GeneralReply => ({ kind: "clarify", confidence: "high", sources: [],
+  text: "Thank you for telling me. Noticing blood can be worrying, and what it means depends on where it came from.\n\nIf you're bleeding heavily, feel faint or dizzy, or are coughing or vomiting up blood, please call your local emergency number now.\n\nSo I can give you the right information, where did you notice it?",
+  suggestions: ["On my underwear, between periods", "I saw blood in my pee", "In my poo or on toilet paper", "I coughed up blood", "I've had bleeding after menopause"] });
+
 const FIRST_PERSON_SYMPTOM = /\b(i|i'm|i've|my|me)\b/;
 const relatedTitles = (t: HealthTopic, byId: Map<string, HealthTopic>) => t.r.map((id) => byId.get(id)?.t).filter(Boolean) as string[];
 
