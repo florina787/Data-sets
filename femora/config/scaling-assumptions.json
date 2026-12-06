@@ -1,0 +1,28 @@
+{
+  "$comment": "Configurable planning assumptions for FEMORA's scaling stages and storage calculator. These are estimates, not measurements.",
+  "stages": [
+    { "id": "prototype", "name": "Prototype", "users": [1, 100], "storageGb": [0, 5], "targetMonthlyUsd": 0 },
+    { "id": "early", "name": "Early launch", "users": [100, 1000], "storageGb": [5, 25] },
+    { "id": "growth", "name": "Growth", "users": [1000, 10000], "storageGb": [25, 250] },
+    { "id": "expansion", "name": "Expansion", "users": [10000, 100000], "storageGb": [250, 2000] },
+    { "id": "enterprise", "name": "Enterprise", "users": [100000, 1000000], "storageGb": [2000, null] }
+  ],
+  "profiles": {
+    "A": { "name": "Lightweight structured data", "symptomRecordsPerMonth": 20, "cycleRecordsPerMonth": 2, "wearableEventsPerDay": 6, "wearableEventBytes": 300, "documentsPerUser": 1, "documentMb": 0.5, "structuredRecordBytes": 600 },
+    "B": { "name": "Normal wearable data", "symptomRecordsPerMonth": 30, "cycleRecordsPerMonth": 2, "wearableEventsPerDay": 60, "wearableEventBytes": 400, "documentsPerUser": 4, "documentMb": 1.5, "structuredRecordBytes": 800 },
+    "C": { "name": "High-volume raw data", "symptomRecordsPerMonth": 40, "cycleRecordsPerMonth": 2, "wearableEventsPerDay": 2880, "wearableEventBytes": 250, "documentsPerUser": 15, "documentMb": 4, "structuredRecordBytes": 800 }
+  },
+  "overheads": {
+    "indexOverheadRatio": { "value": 0.35, "note": "PostgreSQL indexes as a share of table data; measure with pg_total_relation_size" },
+    "backupMultiplier": { "value": 2, "note": "Copies of the database kept as backups" },
+    "modelStorageGb": { "value": 8, "note": "Quantised model files plus one full-precision copy of a 4B model" },
+    "researchDatasetGb": { "value": 2, "note": "NHANES source files, derived tables and reports" }
+  },
+  "research": {
+    "dataset": "CDC NHANES 2013–2018 reproductive health questionnaire and linked files",
+    "womenInSourceFiles": 10375,
+    "analysisCohort": 4640,
+    "licence": "Public domain (U.S. government work)",
+    "source": "https://wwwn.cdc.gov/nchs/nhanes/"
+  }
+}

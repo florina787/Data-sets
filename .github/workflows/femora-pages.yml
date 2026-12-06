@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: femora/web/package-lock.json
+          cache-dependency-path: |
+            femora/web/package-lock.json
+            femora/cloud-architecture/package-lock.json
       - run: npm ci
       - name: Type-check
         run: npm run typecheck
@@ -44,6 +46,15 @@ jobs:
           VITE_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       - name: Check the public artifact holds no secrets
         run: npm run check:dist
+      - name: Build the cloud architecture site (served at /cloud-architecture/)
+        working-directory: femora/cloud-architecture
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npm run check:dist
+          rm -rf ../web/dist/cloud-architecture
+          cp -r dist ../web/dist/cloud-architecture
       - uses: actions/upload-pages-artifact@v3
         with:
           path: femora/web/dist

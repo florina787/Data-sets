@@ -1,0 +1,86 @@
+{
+  "$comment": "FEMORA cloud pricing assumptions. 'verified' values were read on the linked official page on checkedOn; 'estimate' values are planning placeholders to be replaced with the provider's calculator. Free tiers change: re-check before relying on them. All amounts USD.",
+  "checkedOn": "2026-12-06",
+  "currency": "USD",
+  "calculators": {
+    "gcp": "https://cloud.google.com/products/calculator",
+    "aws": "https://calculator.aws/"
+  },
+  "providers": {
+    "gcp": {
+      "name": "Google Cloud",
+      "canadianRegions": [
+        { "id": "northamerica-northeast1", "city": "Montréal", "status": "verified", "source": "https://cloud.google.com/storage/docs/locations" },
+        { "id": "northamerica-northeast2", "city": "Toronto", "status": "verified", "source": "https://cloud.google.com/storage/docs/locations" }
+      ],
+      "newCustomerCredit": { "value": "USD 300 Welcome credit, valid 90 days, one per customer", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" },
+      "freeTier": [
+        { "service": "Cloud Run", "allowance": "2 million requests, 360,000 GB-seconds memory, 180,000 vCPU-seconds per month (request-based billing)", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features", "regionNote": "Applied as a spending discount at Tier 1 prices; usage in Tier 2 regions such as Toronto consumes it faster" },
+        { "service": "Cloud Storage", "allowance": "5 GB-months of regional Standard storage", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features", "regionNote": "Only us-east1, us-west1 and us-central1. A Toronto (northamerica-northeast2) bucket does NOT qualify." },
+        { "service": "BigQuery", "allowance": "1 TiB of querying and 10 GiB of storage per month", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" },
+        { "service": "Pub/Sub", "allowance": "10 GiB of messages per month", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" },
+        { "service": "Secret Manager", "allowance": "6 active secret versions and 10,000 access operations per month", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" },
+        { "service": "Cloud Logging", "allowance": "First 50 GiB of log data per project per month", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" },
+        { "service": "Compute Engine", "allowance": "1 e2-micro VM per month in us-west1, us-central1 or us-east1", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features", "regionNote": "US regions only" },
+        { "service": "Cloud SQL", "allowance": "No Always Free tier. A 30-day free trial instance is offered; afterwards it is billed.", "status": "verified", "source": "https://cloud.google.com/free/docs/free-cloud-features" }
+      ],
+      "units": {
+        "computeVcpuSecond": { "value": 0.000024, "status": "verified", "note": "Cloud Run request-based, Tier 1 active CPU. Canadian regions are Tier 2 (higher).", "source": "https://cloud.google.com/run/pricing" },
+        "computeGibSecond": { "value": 0.0000025, "status": "verified", "note": "Cloud Run request-based, Tier 1 active memory", "source": "https://cloud.google.com/run/pricing" },
+        "requestsPerMillion": { "value": 0.40, "status": "verified", "note": "Cloud Run Tier 1", "source": "https://cloud.google.com/run/pricing" },
+        "tier2Multiplier": { "value": 1.4, "status": "estimate", "note": "Placeholder uplift for Tier 2 regions (Toronto, Montréal); replace with the region's listed price" },
+        "objectStorageGbMonth": { "value": 0.023, "status": "estimate", "note": "Standard storage, Canadian region" },
+        "dbInstanceSmallMonth": { "value": 15, "status": "estimate", "note": "Smallest shared-core Cloud SQL PostgreSQL instance" },
+        "dbInstanceProdMonth": { "value": 350, "status": "estimate", "note": "Dedicated-core HA Cloud SQL PostgreSQL" },
+        "dbStorageGbMonth": { "value": 0.17, "status": "estimate", "note": "SSD storage" },
+        "backupGbMonth": { "value": 0.08, "status": "estimate" },
+        "egressGb": { "value": 0.12, "status": "estimate", "note": "Internet egress, North America" },
+        "loggingGib": { "value": 0.50, "status": "estimate", "note": "Beyond the 50 GiB free allowance" }
+      }
+    },
+    "aws": {
+      "name": "Amazon Web Services",
+      "canadianRegions": [
+        { "id": "ca-central-1", "city": "Canada (Central)", "status": "verified", "source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html" },
+        { "id": "ca-west-1", "city": "Calgary (opt-in required)", "status": "verified", "source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html" }
+      ],
+      "newCustomerCredit": { "value": "Up to USD 200 in credits (USD 100 at sign-up, up to USD 100 more by exploring services). Free plan lasts 6 months or until credits run out.", "status": "verified", "source": "https://aws.amazon.com/free/" },
+      "freeTier": [
+        { "service": "Lambda", "allowance": "1 million requests and 400,000 GB-seconds per month", "status": "verified", "source": "https://aws.amazon.com/lambda/pricing/" },
+        { "service": "DynamoDB", "allowance": "25 GB of storage per Region (provisioned capacity, Standard table class)", "status": "verified", "source": "https://aws.amazon.com/dynamodb/pricing/on-demand/" },
+        { "service": "Data transfer out", "allowance": "100 GB per month to the internet, aggregated across services and Regions", "status": "verified", "source": "https://aws.amazon.com/dynamodb/pricing/on-demand/" },
+        { "service": "S3", "allowance": "No separate always-free allowance stated for new customers since 15 July 2025: covered by Free Tier credits", "status": "verified", "source": "https://aws.amazon.com/s3/pricing/" },
+        { "service": "RDS PostgreSQL", "allowance": "The RDS page still describes 750 instance hours and 20 GB for 12 months (legacy free tier). Accounts created after 15 July 2025 use credits instead: confirm before relying on it.", "status": "verified", "source": "https://aws.amazon.com/rds/postgresql/pricing/" }
+      ],
+      "units": {
+        "lambdaRequestsPerMillion": { "value": 0.20, "status": "verified", "source": "https://aws.amazon.com/lambda/pricing/" },
+        "lambdaGbSecond": { "value": 0.0000166667, "status": "verified", "note": "x86 example rate on the pricing page", "source": "https://aws.amazon.com/lambda/pricing/" },
+        "objectStorageGbMonth": { "value": 0.025, "status": "estimate", "note": "S3 Standard, ca-central-1" },
+        "dbInstanceSmallMonth": { "value": 15, "status": "estimate", "note": "Smallest burstable RDS PostgreSQL instance, Single-AZ" },
+        "dbInstanceProdMonth": { "value": 380, "status": "estimate", "note": "Multi-AZ production instance" },
+        "dbStorageGbMonth": { "value": 0.138, "status": "estimate", "note": "General Purpose SSD" },
+        "backupGbMonth": { "value": 0.095, "status": "estimate" },
+        "egressGb": { "value": 0.09, "status": "estimate", "note": "After the 100 GB free allowance" },
+        "loggingGib": { "value": 0.50, "status": "estimate", "note": "CloudWatch Logs ingestion" },
+        "apiGatewayPerMillion": { "value": 1.00, "status": "estimate", "note": "HTTP API" }
+      }
+    },
+    "huggingface": {
+      "name": "Hugging Face",
+      "facts": [
+        { "item": "Public repository storage (free account)", "value": "Best-effort, to be used responsibly", "status": "verified", "source": "https://huggingface.co/docs/hub/storage-limits" },
+        { "item": "Private repository storage (free account)", "value": "100 GB", "status": "verified", "source": "https://huggingface.co/docs/hub/storage-limits" },
+        { "item": "Static Spaces", "value": "Free for everyone", "status": "verified", "source": "https://huggingface.co/docs/hub/spaces-overview" },
+        { "item": "CPU Basic hardware", "value": "2 vCPU, 16 GB RAM, no hourly cost; free hardware sleeps when unused; Gradio/Docker Spaces need a paid plan to create (ZeroGPU exception for personal accounts)", "status": "verified", "source": "https://huggingface.co/docs/hub/spaces-overview" },
+        { "item": "GPU Spaces", "value": "Billed per hour (e.g. NVIDIA T4 small listed at USD 0.40/h)", "status": "verified", "source": "https://huggingface.co/docs/hub/spaces-overview" },
+        { "item": "PRO account", "value": "USD 9 per month", "status": "verified", "source": "https://huggingface.co/pricing" }
+      ]
+    }
+  },
+  "ai": {
+    "hostedInputPerMillionTokens": { "value": 1.0, "status": "estimate", "note": "Placeholder: set from your chosen provider's price page" },
+    "hostedOutputPerMillionTokens": { "value": 4.0, "status": "estimate", "note": "Placeholder: set from your chosen provider's price page" },
+    "localServerMonth": { "value": 0, "status": "estimate", "note": "Local laptop or workstation you already own; electricity not included" },
+    "gpuServerMonth": { "value": 450, "status": "estimate", "note": "Placeholder for a single small-GPU cloud instance running continuously" }
+  }
+}
