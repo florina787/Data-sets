@@ -1,0 +1,44 @@
+@import "./theme.css";
+@import "./animations.css";
+
+:root { color-scheme: dark; }
+html, body { background: var(--color-ink); color: #e9ebf5; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { background:
+  radial-gradient(1200px 700px at 85% -10%, rgba(201,184,245,0.13), transparent 60%),
+  radial-gradient(900px 600px at -10% 30%, rgba(227,183,189,0.08), transparent 60%),
+  radial-gradient(800px 600px at 50% 120%, rgba(232,213,176,0.06), transparent 60%),
+  var(--color-ink); background-attachment: fixed; min-height: 100vh; }
+::selection { background: rgba(201,184,245,0.35); }
+:focus-visible { outline: 2px solid var(--color-lav); outline-offset: 2px; border-radius: 6px; }
+
+.glass { background: linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.025)); border: 1px solid rgba(201,184,245,0.14); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 20px; box-shadow: 0 1px 0 rgba(255,255,255,0.05) inset, 0 20px 60px -30px rgba(0,0,0,0.6); }
+.glass-strong { background: linear-gradient(180deg, rgba(30,40,80,0.85), rgba(16,22,48,0.9)); border: 1px solid rgba(201,184,245,0.22); backdrop-filter: blur(18px); border-radius: 20px; }
+.hairline { border-color: rgba(201,184,245,0.12); }
+.text-gradient { background: linear-gradient(100deg, #f4ecff 0%, var(--color-lav) 40%, var(--color-rose) 75%, var(--color-champ) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.eyebrow { font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-champ); font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.72rem; font-weight: 600; border: 1px solid rgba(201,184,245,0.2); background: rgba(201,184,245,0.07); color: #dcd3fb; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; border-radius: 999px; padding: 0.55rem 1rem; font-size: 0.85rem; font-weight: 600; transition: all .2s ease; border: 1px solid rgba(201,184,245,0.25); background: rgba(201,184,245,0.08); color: #ece6ff; cursor: pointer; }
+.btn:hover:not(:disabled) { background: rgba(201,184,245,0.16); border-color: rgba(201,184,245,0.45); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(120deg, var(--color-lav), var(--color-rose)); color: #191230; border-color: transparent; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.07); background: linear-gradient(120deg, var(--color-lav), var(--color-rose)); }
+.code { font-family: var(--font-mono); font-size: 0.76rem; line-height: 1.55; background: rgba(5,8,20,0.7); border: 1px solid rgba(201,184,245,0.12); border-radius: 14px; padding: 1rem; overflow: auto; color: #d7dcf2; white-space: pre; tab-size: 2; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
+.table th { text-align: left; font-weight: 600; color: var(--color-champ); font-size: 0.7rem; letter-spacing: .08em; text-transform: uppercase; padding: 0.6rem 0.75rem; border-bottom: 1px solid rgba(201,184,245,0.15); position: sticky; top: 0; background: rgba(14,21,48,0.95); }
+.table td { padding: 0.6rem 0.75rem; border-bottom: 1px solid rgba(201,184,245,0.07); vertical-align: top; }
+.table tr:hover td { background: rgba(201,184,245,0.035); }
+input[type=range] { accent-color: var(--color-lav); }
+input[type=checkbox] { accent-color: var(--color-lav); }
+.field { background: rgba(5,8,20,0.6); border: 1px solid rgba(201,184,245,0.18); border-radius: 10px; padding: 0.4rem 0.6rem; color: #eef; font-size: 0.85rem; }
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; } .scroll-thin::-webkit-scrollbar-thumb { background: rgba(201,184,245,0.2); border-radius: 8px; }
+
+@media print {
+  body { background: #fff !important; color: #111 !important; }
+  .no-print { display: none !important; }
+  .glass, .glass-strong { background: #fff !important; border: 1px solid #ccc !important; box-shadow: none !important; backdrop-filter: none !important; color: #111 !important; }
+  .text-gradient { color: #3a2a6a !important; -webkit-text-fill-color: #3a2a6a; }
+  .print-slide { page-break-after: always; break-after: page; min-height: auto !important; }
+}
+
+/* Grid and flex children may shrink below their content width, so wide tables scroll instead of widening the page. */
+.grid > *, .glass { min-width: 0; }

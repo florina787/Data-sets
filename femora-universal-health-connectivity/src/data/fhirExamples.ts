@@ -1,0 +1,43 @@
+// Raw records as different systems might send them. All synthetic. Shapes follow each platform's public data
+// model (HealthKit sample, Health Connect record, Oura daily summary, FHIR R4 resource) in simplified form.
+
+export interface RawExample { id: string; label: string; sourceSystem: string; source: string; resourceType: string; raw: Record<string, unknown> }
+
+export const EXAMPLES: RawExample[] = [
+  { id: "apple-rhr", label: "Resting heart rate", sourceSystem: "Apple Health (HealthKit)", source: "apple_health", resourceType: "HKQuantitySample",
+    raw: { type: "restingHeartRate", value: 72, unit: "count/min", timestamp: "2026-12-05T09:00:00Z", uuid: "3F2A9C1E-demo", device: "Watch (synthetic)" } },
+  { id: "apple-hrv", label: "Heart-rate variability (SDNN)", sourceSystem: "Apple Health (HealthKit)", source: "apple_health", resourceType: "HKQuantitySample",
+    raw: { type: "heartRateVariabilitySDNN", value: 41.3, unit: "ms", timestamp: "2026-12-05T07:12:00Z", uuid: "8B11-demo" } },
+  { id: "hc-hrv", label: "Heart-rate variability (RMSSD)", sourceSystem: "Android Health Connect", source: "health_connect", resourceType: "HeartRateVariabilityRmssdRecord",
+    raw: { recordType: "HeartRateVariabilityRmssdRecord", heartRateVariabilityMillis: 38.2, time: "2026-12-05T06:55:00Z", zoneOffset: "-05:00", metadata: { id: "hc-77-demo", dataOrigin: "com.sec.android.app.shealth" } } },
+  { id: "apple-wrist-temp", label: "Wrist temperature (sleeping)", sourceSystem: "Apple Health (HealthKit)", source: "apple_health", resourceType: "HKQuantitySample",
+    raw: { type: "appleSleepingWristTemperature", value: 34.9, unit: "degC", timestamp: "2026-12-05T06:30:00Z", uuid: "C1D0-demo" } },
+  { id: "oura-sleep", label: "Total sleep duration", sourceSystem: "Oura API v2", source: "oura", resourceType: "daily sleep summary",
+    raw: { day: "2026-12-04", total_sleep_duration: 22680, efficiency: 84, id: "oura-day-demo" } },
+  { id: "garmin-steps", label: "Daily steps", sourceSystem: "Garmin (after programme approval)", source: "garmin", resourceType: "daily summary",
+    raw: { calendarDate: "2026-12-04", steps: 6412, summaryId: "garmin-demo-1" } },
+  { id: "fhir-tsh", label: "TSH (text only)", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Observation",
+    raw: { resourceType: "Observation", id: "obs-tsh-demo", status: "final", code: { text: "TSH" }, effectiveDateTime: "2026-11-28T13:05:00-05:00", valueQuantity: { value: 3.2, unit: "mIU/L" }, referenceRange: [{ low: { value: 0.32 }, high: { value: 4.0 }, text: "0.32–4.0 mIU/L" }] } },
+  { id: "fhir-ft4", label: "Free T4 (coded)", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Observation",
+    raw: { resourceType: "Observation", id: "obs-ft4-demo", status: "final", code: { coding: [{ system: "http://loinc.org", code: "14920-3", display: "Thyroxine (T4) free [Moles/volume] in Serum or Plasma" }], text: "Free T4" }, effectiveDateTime: "2026-11-28T13:05:00-05:00", valueQuantity: { value: 13.6, unit: "pmol/L", system: "http://unitsofmeasure.org", code: "pmol/L" }, referenceRange: [{ low: { value: 9 }, high: { value: 19 } }] } },
+  { id: "lab-vitd", label: "Vitamin D (25-OH)", sourceSystem: "Community lab report", source: "lab_upload", resourceType: "Observation",
+    raw: { resourceType: "Observation", id: "obs-vitd-demo", status: "final", code: { coding: [{ system: "http://loinc.org", code: "68438-1" }], text: "25-OH Vitamin D" }, effectiveDateTime: "2026-11-30T08:20:00-05:00", valueQuantity: { value: 58, unit: "nmol/L" } } },
+  { id: "lab-missing-unit", label: "Ferritin with no unit", sourceSystem: "Community lab report", source: "lab_upload", resourceType: "Observation",
+    raw: { resourceType: "Observation", id: "obs-fer-bad", status: "final", code: { text: "Ferritin" }, effectiveDateTime: "2026-11-30T08:20:00-05:00", valueQuantity: { value: 22 } } },
+  { id: "fhir-cbc", label: "CBC report", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "DiagnosticReport",
+    raw: { resourceType: "DiagnosticReport", id: "dr-cbc-demo", status: "final", code: { coding: [{ system: "http://loinc.org", code: "58410-2" }], text: "CBC" }, effectiveDateTime: "2026-11-28T13:05:00-05:00", result: [{ reference: "Observation/obs-hb-demo" }] } },
+  { id: "fhir-patient", label: "Patient", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Patient",
+    raw: { resourceType: "Patient", id: "pt-demo", name: [{ family: "Thompson", given: ["Sarah"] }], gender: "female", birthDate: "1979-05-14", address: [{ city: "Toronto", country: "CA" }] } },
+  { id: "fhir-condition", label: "Condition", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Condition",
+    raw: { resourceType: "Condition", id: "cond-demo", clinicalStatus: { coding: [{ code: "active" }] }, code: { text: "Iron deficiency (synthetic)" }, recordedDate: "2026-06-02" } },
+  { id: "fhir-medreq", label: "MedicationRequest", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "MedicationRequest",
+    raw: { resourceType: "MedicationRequest", id: "mr-demo", status: "active", intent: "order", medicationCodeableConcept: { text: "Ferrous fumarate (synthetic)" }, authoredOn: "2026-06-02" } },
+  { id: "fhir-medstmt", label: "MedicationStatement", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "MedicationStatement",
+    raw: { resourceType: "MedicationStatement", id: "ms-demo", status: "active", medicationCodeableConcept: { text: "Levonorgestrel IUD (synthetic)" }, effectivePeriod: { start: "2022-03-01" } } },
+  { id: "fhir-allergy", label: "AllergyIntolerance", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "AllergyIntolerance",
+    raw: { resourceType: "AllergyIntolerance", id: "al-demo", clinicalStatus: { coding: [{ code: "active" }] }, code: { text: "Penicillin (synthetic)" }, criticality: "high" } },
+  { id: "fhir-procedure", label: "Procedure", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Procedure",
+    raw: { resourceType: "Procedure", id: "pr-demo", status: "completed", code: { text: "Pelvic ultrasound (synthetic)" }, performedDateTime: "2026-07-14T10:00:00-04:00" } },
+  { id: "fhir-encounter", label: "Encounter", sourceSystem: "Hospital FHIR R4", source: "hospital_fhir", resourceType: "Encounter",
+    raw: { resourceType: "Encounter", id: "enc-demo", status: "finished", class: { system: "http://terminology.hl7.org/CodeSystem/v3-ActCode", code: "AMB", display: "ambulatory" }, period: { start: "2026-11-28T12:40:00-05:00", end: "2026-11-28T13:20:00-05:00" } } },
+];
