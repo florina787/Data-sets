@@ -1,0 +1,101 @@
+[
+ {
+  "path": "data/bronze/public/sec/k25.htm",
+  "bytes": 359719,
+  "sha256": "0d2a1cbe922e12cbcff0102100b4b6d25872b22c862f0278badb17dcbd7a503c",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/72971/000007297126000133/wfc-20251231_d2.htm",
+  "access_date": "2026-12-09",
+  "zone": "public",
+  "committed": false
+ },
+ {
+  "path": "data/bronze/public/sec/proxy26.htm",
+  "bytes": 2741741,
+  "sha256": "8b2ab05ee83182a695380d8ab930e43ece19dc69eb3d61a9ad6b18b8b9de657f",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/72971/000007297126000200/wfc-20260318.htm",
+  "access_date": "2026-12-09",
+  "zone": "public",
+  "committed": false
+ },
+ {
+  "path": "data/bronze/public/sec/q3_26_10q.htm",
+  "bytes": 10685303,
+  "sha256": "8e045672553d02f86d5edc06517e1035e5a0b7801f47da9f34f0b90ead3f0b55",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/72971/000007297126000327/wfc-20260930.htm",
+  "access_date": "2026-12-09",
+  "zone": "public",
+  "committed": false
+ },
+ {
+  "path": "data/bronze/public/sec/q3_26_supp.htm",
+  "bytes": 3067666,
+  "sha256": "d42b2cb3d0afdd1162a58c1a38a700d891b209e3cf35712fc61d316ce737079d",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/72971/000007297126000318/wfc3qer10-13x26ex992xsuppl.htm",
+  "access_date": "2026-12-09",
+  "zone": "public",
+  "committed": false
+ },
+ {
+  "path": "data/bronze/public/sec/q4_25_supp.htm",
+  "bytes": 3109315,
+  "sha256": "f587f417857a64984bff1c9c011fd9ce104a18bd4aedf5e4964d539ff3135837",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/72971/000007297126000009/wfc4qer01-14x26ex992xsuppl.htm",
+  "access_date": "2026-12-09",
+  "zone": "public",
+  "committed": false
+ },
+ {
+  "path": "data/bronze/kaggle/hopesb_hr/Cleaned_HR_Data_Analysis.csv",
+  "bytes": 652124,
+  "sha256": "2c955750e7fc397cb190848511c720ca0e05432f1c067afbdd8524f5b383ae66",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "kaggle",
+  "committed": true
+ },
+ {
+  "path": "data/bronze/kaggle/hopesb_hr/Messy_HR_Dataset_Detailed.csv",
+  "bytes": 1146640,
+  "sha256": "bf4ad534e6f9778f53679ebb3d52148e7d0c2540655c8139f1ddff462fef3eb8",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "kaggle",
+  "committed": true
+ },
+ {
+  "path": "data/bronze/kaggle/job_change_ds/aug_train.csv",
+  "bytes": 1961145,
+  "sha256": "8b78da3482032500df40d5359c36ba4a59e28ccd6fc272b050dcf6dee37f114c",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "kaggle",
+  "committed": true
+ },
+ {
+  "path": "data/bronze/kaggle/ibm_hr_attrition/WA_Fn-UseC_-HR-Employee-Attrition.csv",
+  "bytes": 227977,
+  "sha256": "a5c31e38bd7fafc9bc333884eb181b06b41b8e5e488e8f7ccb27199fb3be7659",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "kaggle",
+  "committed": true
+ },
+ {
+  "path": "data/bronze/user_uploads/hr_analytics_ibm_derivative/HR_Analytics.csv",
+  "bytes": 258595,
+  "sha256": "67c3c0b4b3cd2ca3ccd97af7954cee0835783390ceecb2e05222cd757e2d25dd",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "user_uploads",
+  "committed": true
+ },
+ {
+  "path": "data/bronze/user_uploads/mfg_10yr_termination/MFG10YearTerminationData.csv",
+  "bytes": 7318626,
+  "sha256": "d1dc7ac12f7a8aa20f5c9be363bf500987ef8c7e29af9c0fa30996b4a33dcee2",
+  "source_url": null,
+  "access_date": "2026-12-09",
+  "zone": "user_uploads",
+  "committed": true
+ }
+]

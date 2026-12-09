@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# Public SEC filings are large; re-download with scripts/fetch_public.py (manifest keeps URL + SHA-256)
+data/bronze/public/sec/*.htm
+data/gold/
+data/silver/
+data/app.db
+# Full-size outputs are regenerated in ~20 s; gzipped copies are committed
+outputs/current_state.csv
+outputs/future_state.csv
+outputs/org_graph_*_edges.csv
+.env
