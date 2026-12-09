@@ -30,7 +30,7 @@ function plot(id, data, layout = {}, meta) {
 
 // ------------------------------------------------------------------ navigation
 const PAGES = [
-  ['ask', 'Overview', '💬'], ['strategy', 'Strategy', ''], ['live', 'Live Change', '📡'], ['radar', 'Bottlenecks', '🎯'], ['war', 'War Room', '⚔️'], ['twin', 'Digital Twin', '🧊'], ['whatif', 'What-if', '🎛️'],
+  ['ask', 'Overview', '💬'], ['datamap', 'Data Map', ''], ['strategy', 'Strategy', ''], ['consequences', 'Consequences', ''], ['live', 'Live Change', '📡'], ['radar', 'Bottlenecks', '🎯'], ['war', 'War Room', '⚔️'], ['twin', 'Digital Twin', '🧊'], ['whatif', 'What-if', '🎛️'],
   ['newinfo', 'New Info', '📰'], ['challenge', 'Challenge', '🗣️'], ['finance', 'Finance', '💵'],
   ['people', 'People', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility', '🗓️'],
   ['evidence', 'Evidence', '📚'], ['data', 'Data & ML', '🧪'], ['qwen', 'Qwen Lab', '⚡'],
@@ -286,6 +286,41 @@ R.strategy = async () => {
   view().querySelectorAll('[data-sw]').forEach(sl => sl.onchange = () => { const nw = {}; view().querySelectorAll('[data-sw]').forEach(x => nw[x.dataset.sw] = +x.value); S.stratW = nw; R.strategy(); });
   $('#sf1').on && $('#sf1').on('plotly_click', e => { const k = e.points[0].text; if (k) pick(k); });
 };
+
+// ================================================================== DATA MAP + CONSEQUENCE SIMULATOR
+R.datamap = async () => {
+  view().innerHTML = `<div class="card">${spin('Counting data')}</div>`;
+  const d = await api('/api/datamap');
+  view().innerHTML = `<div class="card qhero"><b>A bank is not one dataset</b><ul class="bul small"><li>${Object.entries(d.totals).map(([k, v]) => `${k}: ${fmt.int(v)}`).join(' · ')}</li><li>${esc(d.note)}</li></ul></div>
+   <div class="card" style="margin-top:12px"><h3>Pipeline</h3><div class="row">${d.pipeline.map((x, i) => `<span class="pill">${i + 1}. ${esc(x)}</span>`).join('<span class="muted">→</span>')}</div></div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Records by source</h3><div id="dm1" class="chart tall"></div></div>
+    <div class="card"><h3>Why it matters</h3><table class="tbl small"><tr><th>Source</th><th>Type</th><th>Records</th><th>Why</th></tr>${d.families.map(f => `<tr><td>${esc(f.source)}</td><td>${f.family}</td><td>${fmt.int(f.records)}</td><td>${esc(f.why)}</td></tr>`).join('')}</table></div></div>`;
+  const fams = ['Structured', 'Semi-structured', 'Unstructured'];
+  plot('dm1', fams.map((fm, i) => { const r = d.families.filter(f => f.family === fm); return { type: 'bar', orientation: 'h', name: fm, y: r.map(f => f.source), x: r.map(f => f.records), marker: { color: COLORS[i] } }; }),
+    { xaxis: { type: 'log', title: 'records (log)' }, margin: { l: 220, r: 10, t: 10, b: 40 }, barmode: 'stack' });
+};
+R.consequences = async () => {
+  const c = await api('/api/consequences');
+  view().innerHTML = `<div class="card qhero"><b>Pick a decision. See what it does.</b><ul class="bul small"><li>Two engine runs: today's plan vs the decision</li><li>Customer effects are proxies</li></ul></div>
+   <div class="row" style="margin:12px 0;flex-wrap:wrap;gap:6px">${c.decisions.map(x => `<button class="btn ghost xs" data-cq="${x.key}">${esc(x.label)}</button>`).join('')}</div><div id="cqout"></div>`;
+  view().querySelectorAll('[data-cq]').forEach(b => b.onclick = () => cqRun(b.dataset.cq));
+};
+async function cqRun(k) {
+  view().querySelectorAll('[data-cq]').forEach(b => b.classList.toggle('ghost', b.dataset.cq !== k));
+  const o = $('#cqout'); o.innerHTML = `<div class="card">${spin('Running baseline and decision (~30 s)')}</div>`;
+  const r = await api('/api/consequences/run/' + k);
+  if (r.status !== 'OK') { o.innerHTML = `<div class="card"><span class="pill bad">Infeasible</span> ${esc(r.error)}</div>`; return; }
+  const li = a => a.slice(0, 3).map(x => `<li>${esc(x.metric)}: ${val(x.before, x.unit)} → ${val(x.after, x.unit)}</li>`).join('') || '<li>none</li>';
+  o.innerHTML = `<div class="grid g3"><div class="card"><h3>Gains</h3><ul class="bul small">${li(r.pros)}</ul></div><div class="card"><h3>Costs</h3><ul class="bul small">${li(r.cons)}</ul></div>
+     <div class="card"><h3>Who bears it</h3><ul class="bul small">${r.tradeoff.who_bears.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row">${r.mandates.map(m => `<span class="mchip" style="background:${m.after ? '#065f46' : '#7f1d1d'}">${m.id}</span>`).join('')}</div></div></div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Impact radar</h3><div id="cq1" class="chart tall"></div></div><div class="card"><h3>Cumulative net cash</h3><div id="cq2" class="chart tall"></div></div></div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Manager cut by unit</h3><div id="cq3" class="chart"></div></div><div class="card"><h3>All consequences</h3><div style="max-height:320px;overflow:auto"><table class="tbl small"><tr><th>Dimension</th><th>Metric</th><th>Before</th><th>After</th><th>Effect</th><th>Basis</th></tr>${r.rows.map(x => `<tr><td>${esc(x.dimension)}</td><td>${esc(x.metric)}</td><td>${val(x.before, x.unit)}</td><td>${val(x.after, x.unit)}</td><td><span class="pill ${x.effect === 'positive' ? 'ok' : x.effect === 'negative' ? 'bad' : ''}">${x.effect}</span></td><td class="muted">${x.evidence}</td></tr>`).join('')}</table></div></div></div>`;
+  const ks = Object.keys(r.radar.before);
+  plot('cq1', [['before', 'Today\'s plan', '#64748b'], ['after', 'Decision', '#22d3ee']].map(([k2, n, col]) => ({ type: 'scatterpolar', fill: 'toself', name: n, r: [...ks.map(x => r.radar[k2][x]), r.radar[k2][ks[0]]], theta: [...ks.map(x => x.split(' (')[0]), ks[0].split(' (')[0]], line: { color: col } })),
+    { polar: { radialaxis: { range: [0, 1] } }, margin: { l: 110, r: 110, t: 30, b: 30 }, legend: { orientation: 'h' } });
+  const t = r.timeline; plot('cq2', [['monthly_before', 'Today\'s plan', '#64748b'], ['monthly_after', 'Decision', '#22d3ee']].map(([k2, n, col]) => ({ type: 'scatter', mode: 'lines', name: n, x: t.months, y: t[k2].map(v => v / 1e6), line: { color: col, width: 3 } })), { yaxis: { title: '$m' } });
+  plot('cq3', [['cut_before', 'Today\'s plan', '#64748b'], ['cut_after', 'Decision', '#22d3ee']].map(([k2, n, col]) => ({ type: 'bar', name: n, x: r.units.map(u => u.unit), y: r.units.map(u => u[k2] * 100), marker: { color: col } })), { yaxis: { title: '% managers removed' }, barmode: 'group' });
+}
 
 // ================================================================== LIVE ENTERPRISE CHANGE SIMULATION
 const STMAP = { 'File received': 'ingest', 'Document processing': 'ingest', 'Information extraction': 'extract', 'Evidence and change detection': 'extract',

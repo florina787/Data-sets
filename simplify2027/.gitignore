@@ -12,3 +12,6 @@ outputs/future_state.csv
 outputs/org_graph_*_edges.csv
 .env
 data/ingest/
+outputs/synthetic_employees.csv
+outputs/synthetic_managers.csv
+outputs/reporting_relationships.csv

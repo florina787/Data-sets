@@ -257,6 +257,27 @@ def bn_library():
 
 
 
+# ----------------------------------------------------------------------------- consequence simulator
+@app.get("/api/consequences")
+def cq_catalogue():
+    from simplify import consequences as CQ
+    return _j(dict(decisions=CQ.catalogue(), dimensions=CQ.DIMENSIONS))
+
+
+@app.get("/api/consequences/run/{key}")
+def cq_run(key: str):
+    from simplify import consequences as CQ
+    if key not in CQ.DECISIONS:
+        raise HTTPException(404, "unknown decision")
+    return _j(CQ.simulate(key))
+
+
+@app.get("/api/datamap")
+def datamap():
+    from simplify import consequences as CQ
+    return _j(CQ.datamap())
+
+
 # ----------------------------------------------------------------------------- live enterprise change simulation
 from fastapi import File, Form, UploadFile  # noqa: E402
 from simplify import changes as CH  # noqa: E402
