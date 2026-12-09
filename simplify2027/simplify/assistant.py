@@ -216,10 +216,27 @@ WHATIF = [  # pattern -> param, scale
 ]
 
 
+NUMW = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "nine": "9", "twelve": "12"}
+
+
 def parse_whatif(q: str) -> dict:
     out = {}
-    if not re.search(r"what if|scenario|suppose|if we|assume", q, re.I):
+    if not re.search(r"what if|scenario|suppose|if we|assume|what happens", q, re.I):
         return out
+    q = re.sub(r"\b(" + "|".join(NUMW) + r")\b", lambda m: NUMW[m.group(1).lower()], q, flags=re.I)
+    m = re.search(r"\bai\b[^.?]{0,40}(?:delay\w*|postpon\w*|slip\w*)[^.?]{0,20}?(\d+)\s*(months?|quarters?)", q, re.I)
+    if m:
+        out["ai_delay_months"] = int(m.group(1)) * (3 if m.group(2).lower().startswith("q") else 1)
+    m = re.search(r"severance[^.?]{0,40}?(?:increas\w*|ris\w*|up)[^.?]{0,15}?(\d+)\s*%", q, re.I)
+    if m:
+        out["severance_multiplier"] = 1 + int(m.group(1)) / 100
+    if re.search(r"token[^.?]{0,30}(double|x2|2x)", q, re.I):
+        out["token_price_multiplier"] = 2.0
+    m = re.search(r"(?:manager )?attrition[^.?]{0,30}?(\d+(?:\.\d+)?)\s*%", q, re.I)
+    if m:
+        out["att_mgr"] = float(m.group(1)) / 100
+    if re.search(r"attrition[^.?]{0,30}lower", q, re.I) and "att_mgr" not in out:
+        out["att_mgr"] = 0.05
     for pat, key, sc in WHATIF:
         m = re.search(pat, q, re.I)
         if m:
@@ -229,7 +246,7 @@ def parse_whatif(q: str) -> dict:
     return out
 
 
-def answer(q: str, summary_fn, provider: str | None = None, mode: str = "optimised", overrides: dict | None = None) -> dict:
+def _answer(q: str, summary_fn, provider: str | None = None, mode: str = "optimised", overrides: dict | None = None) -> dict:
     """summary_fn(overrides) -> engine summary dict (cached by the service)."""
     t0 = time.time()
     prov = llm.choose(provider)
@@ -290,3 +307,53 @@ def answer(q: str, summary_fn, provider: str | None = None, mode: str = "optimis
                 chart=chart, follow_ups=FOLLOW.get(names[0], DEFAULT_FOLLOW) if names else DEFAULT_FOLLOW,
                 confidence="medium" if unresolved or intent == "retrieval" else "high", provider=ph["provider"], model=ph["model"], guard=ph["guard"],
                 overrides=ov, scenario_hash=s.get("scenario_hash"), retrieval=hits[:3], latency_ms=round((time.time() - t0) * 1000))
+
+
+def bullets(text: str, n: int = 3, width: int = 120) -> list[str]:
+    """At most n short bullets from an answer (the full text stays available as detail)."""
+    parts = [x.strip(" -*") for x in re.split(r"\n+|(?<=[.;])\s+(?=[A-Z0-9])", text or "") if len(x.strip()) > 3]
+    out = []
+    for x in parts:
+        x = re.sub(r"^\d+\s+", "", x)
+        if len(x) > width:
+            x = x[:width].rsplit(" ", 1)[0] + "…"
+        out.append(x.rstrip("."))
+        if len(out) == n:
+            break
+    return out
+
+
+def answer(q: str, summary_fn, provider: str | None = None, mode: str = "optimised", overrides: dict | None = None) -> dict:
+    r = _answer(q, summary_fn, provider=provider, mode=mode, overrides=overrides)
+    ch = r.get("chart") or {}
+    r["bullets"] = ch.get("bullets") or r.get("bullets") or bullets(r.get("text", ""))
+    return r
+
+
+def t_strategy(s, q):
+    from . import strategy as ST
+    v = ST.view()
+    rec = v["recommendation"]
+    pts = {p["key"]: p for p in v["frontier"]["points"]}
+    m = re.search(r"\boption\s+([A-E])\b", q, re.I)
+    if m and not re.search(r"compare|versus|vs|which|recommend", q, re.I):
+        o = next(x for x in v["options"] if x["key"] == m.group(1).upper())
+        mm = o["metrics"]
+        txt = (f"Option {o['key']} {o['name']}: mandates " + " ".join(f"{x['id']} {x['status']}" for x in o["mandates"]) + ". "
+               f"NPV {_money(mm['npv'])}, 2027 net {_money(mm['net_2027'])}, involuntary exits {mm['involuntary']:,}. "
+               f"Risk index {mm['risk_index']} ({mm['high_bottlenecks']} High bottlenecks).")
+        b = [f"Mandates: " + " ".join(f"{x['id']} {x['status']}" for x in o["mandates"]), f"NPV {_money(mm['npv'])} · 2027 net {_money(mm['net_2027'])}",
+             f"Exits {mm['involuntary']:,} · risk index {mm['risk_index']}"]
+    else:
+        txt = (f"Recommended under stated weights: {rec['recommended']} {rec['name']}. "
+               + " ".join(f"{k}: NPV {_money(p['x_value'])}, risk {p['y_risk']}, exits {p['z_disruption']:,}{' FAILS ' + ','.join(p['fails']) if p['fails'] else ''}." for k, p in pts.items())
+               + f" Strongest argument against: {rec['strongest_counter']}.")
+        b = [f"Pick {rec['recommended']} · {rec['name']} (weights shown, adjustable)",
+             "Fails: " + (", ".join(f"{k} {'/'.join(p['fails'])}" for k, p in pts.items() if p["fails"]) or "none"),
+             f"Against: {rec['strongest_counter']}"]
+    nums = [dict(label=f"{k} NPV", value=p["x_value"], ref="FIN-11") for k, p in pts.items()]
+    return txt, nums, ["FIN-11", "ORG-01", "DQ-02"], dict(type="frontier", data="strategy", bullets=b)
+
+
+TOOLS.insert(1, ("strategy", r"which (strategy|option)|compare (the )?(options|strategies|futures)|\boption [a-e]\b|radical flattening|people.first|phased|ai.led|differentiated|strategy frontier|ceo (approve|choose)|five (futures|options|strategies)|recommend(ation)?\b", t_strategy))
+FOLLOW["strategy"] = ["Challenge this strategy", "What would make Option C fail?", "What if severance costs increase by 20%?"]

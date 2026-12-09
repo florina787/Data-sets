@@ -214,6 +214,20 @@ def chat(req: ChatReq):
     return _j(r)
 
 
+# ----------------------------------------------------------------------------- strategy frontier
+@app.get("/api/strategy")
+def strategy(weights: str = "{}"):
+    from simplify import strategy as ST
+    return _j(ST.view(json.loads(weights) or None))
+
+
+@app.on_event("startup")
+def _warm():
+    import threading
+    from simplify import strategy as ST
+    threading.Thread(target=ST.options_cached, daemon=True).start()
+
+
 # ----------------------------------------------------------------------------- bottleneck radar
 @app.get("/api/bottlenecks")
 def bottlenecks(overrides: str = "{}"):

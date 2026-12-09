@@ -99,3 +99,9 @@ tr.chg.better td:nth-child(3){color:var(--green)}tr.chg.worse td:nth-child(3){co
 .l3lab{position:absolute;left:0;top:0;font-size:11px;color:#c9d3f0;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px #000}
 
 ul.tight{margin:4px 0 0;padding-left:18px}ul.tight li{margin:1px 0}
+
+ul.bul{margin:4px 0;padding-left:18px}ul.bul li{margin:2px 0}
+.mchip{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:700;color:#061018}
+.qhero{background:linear-gradient(120deg,rgba(79,140,255,.14),rgba(139,108,255,.10));font-size:15px}
+.reco{border-color:var(--cyan);box-shadow:0 0 0 1px rgba(34,211,238,.4),0 0 30px rgba(34,211,238,.12)}
+.opt{cursor:pointer}.opt.sel{outline:2px solid var(--violet)}

@@ -30,7 +30,7 @@ function plot(id, data, layout = {}, meta) {
 
 // ------------------------------------------------------------------ navigation
 const PAGES = [
-  ['ask', 'Overview', '💬'], ['live', 'Live Change', '📡'], ['radar', 'Bottlenecks', '🎯'], ['war', 'War Room', '⚔️'], ['twin', 'Digital Twin', '🧊'], ['whatif', 'What-if', '🎛️'],
+  ['ask', 'Overview', '💬'], ['strategy', 'Strategy', ''], ['live', 'Live Change', '📡'], ['radar', 'Bottlenecks', '🎯'], ['war', 'War Room', '⚔️'], ['twin', 'Digital Twin', '🧊'], ['whatif', 'What-if', '🎛️'],
   ['newinfo', 'New Info', '📰'], ['challenge', 'Challenge', '🗣️'], ['finance', 'Finance', '💵'],
   ['people', 'People', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility', '🗓️'],
   ['evidence', 'Evidence', '📚'], ['data', 'Data & ML', '🧪'], ['qwen', 'Qwen Lab', '⚡'],
@@ -111,6 +111,7 @@ const R = {};
 
 // ------------------------------------------------------------------ COPILOT DOCK: centre of every page
 const PAGE_PROMPTS = {
+  strategy: ['Which strategy should the CEO approve?', 'What would make Option C fail?', 'What is option B?'],
   ask: ['Does the plan meet the mandate?', 'Challenge this strategy', 'Is the CFO right about 14,000 roles?'],
   live: ['What changed in the latest scenario?', 'Which mandates are affected?', 'What must leadership decide now?'],
   radar: ['What are the biggest bottlenecks?', 'Challenge this strategy', 'What if AI token costs double?'],
@@ -166,14 +167,14 @@ const Chat = {
       const el = document.getElementById(id);
       const nums = (r.numbers || []).map(n => `<tr><td>${esc(n.label)}</td><td>${typeof n.value === 'number' ? (Math.abs(n.value) > 1e5 ? fmt.usd(n.value) : fmt.int(n.value)) : esc(n.value)}</td><td>${ref(String(n.ref).split(/[ ,/]/)[0], n.ref)}</td></tr>`).join('');
       const wf = r.overrides && Object.keys(r.overrides).length ? `<button class="btn ghost xs" data-apply='${esc(JSON.stringify(r.overrides))}'>Apply this scenario to the dashboard</button>` : '';
-      el.innerHTML = `${r.asked_as && r.asked_as !== q ? `<div class="small muted">Interpreted on this page as: “${esc(r.asked_as)}”</div>` : ''}<pre class="ans"></pre>
-        ${r.chart ? `<div class="chart" id="${id}c"></div>` : ''}
+      el.innerHTML = `${r.asked_as && r.asked_as !== q ? `<div class="small muted">Interpreted on this page as: “${esc(r.asked_as)}”</div>` : ''}<ul class="bul">${(r.bullets || []).map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+        ${r.chart ? `<div class="chart" id="${id}c"></div>` : ''}<details class="calc"><summary>Detail</summary><pre class="ans"></pre></details>
         ${nums ? `<details class="calc"><summary>Show calculation inputs (${r.numbers.length})</summary><table><tr><th>Number</th><th>Value</th><th>Calc / evidence</th></tr>${nums}</table></details>` : ''}
         <div class="foot"><span class="pill">${r.intent}</span><span class="pill">${r.provider}${r.model && r.model !== 'none' ? ' · ' + r.model : ''}</span><span class="pill">confidence: ${r.confidence}</span>${r.guard ? `<span class="pill">guard: ${esc(r.guard)}</span>` : ''}<span class="pill">${r.latency_ms} ms</span>${wf}</div>
         ${r.citations.length ? `<div class="foot">Evidence: ${r.citations.map(c => ref(c)).join(' · ')}</div>` : ''}
         <div class="sugg" style="margin-top:8px">${(r.follow_ups || []).map(f => `<button>${esc(f)}</button>`).join('')}</div>`;
       const pre = el.querySelector('pre');
-      if (S.rm) pre.textContent = r.text; else { const w = r.text.split(/(\s+)/); let i = 0; const t = setInterval(() => { pre.textContent += w.slice(i, i + 6).join(''); i += 6; if (i >= w.length) clearInterval(t); th.scrollTop = 1e9; }, 16); }
+      pre.textContent = r.text; th.scrollTop = 1e9;
       Chat.log.push({ q, r }); S.lastAnswer = r;
       if (r.chart) await answerChart(id + 'c', r);
       if (S.page === 'ask') canvas(r);
@@ -199,6 +200,7 @@ async function canvas(r) {
 }
 async function drawChart(cid, chart, s) {
   const ch = chart && chart.data;
+  if (ch === 'strategy') { const d = S.strat || (S.strat = await api('/api/strategy')); return frontier3d(cid, d); }
   if (ch === 'bottleneck') { const d = await api('/api/bottlenecks?overrides=' + encodeURIComponent(JSON.stringify(S.curOv || {}))); return radarChart(cid, d); }
   if (ch === 'bridge' || ch === 'cfo14k' && false) waterfall(cid, s);
   else if (ch === 'cfo14k') plot(cid, [{ type: 'bar', x: ['25% of VP+ officers', "CFO's figure", '25% of managers', 'Roles removed (plan)'], y: [14092, 14000, Math.round(.25 * s.baseline.managers), s.people.displaced], marker: { color: ['#8b6cff', '#f87171', '#4f8cff', '#22d3ee'] } }], { title: 'Reconciling the 14,000' }, { calc: ['D-OFFICERS', 'ORG-02'] });
@@ -235,6 +237,55 @@ function gantt(id, f) {
 }
 
 
+
+// ================================================================== STRATEGY FRONTIER
+const MST = { PASS: '#34d399', CONDITIONAL: '#fbbf24', FAIL: '#f87171', 'NOT VALIDATED': '#64748b' };
+function frontier3d(id, d) {
+  const P = d.frontier.points;
+  plot(id, [{ type: 'scatter3d', mode: 'markers+text', x: P.map(p => p.x_value / 1e9), y: P.map(p => p.y_risk), z: P.map(p => p.z_disruption), text: P.map(p => p.key), textfont: { size: 16, color: '#fff' },
+    marker: { size: P.map(p => p.pareto ? 14 : 9), color: P.map(p => !p.feasible ? '#f87171' : p.pareto ? '#22d3ee' : '#8b6cff'), line: { color: '#fff', width: 1 }, opacity: 0.95 },
+    hovertext: P.map(p => `${p.key} ${p.name}<br>NPV $${(p.x_value / 1e9).toFixed(2)}bn (P10 ${(p.p10 / 1e9).toFixed(2)} – P90 ${(p.p90 / 1e9).toFixed(2)})<br>risk ${p.y_risk} · exits ${p.z_disruption.toLocaleString()}<br>${p.fails.length ? 'FAILS ' + p.fails : p.pareto ? 'Pareto' : 'dominated by ' + p.dominated_by}`), hoverinfo: 'text' },
+  ...P.map(p => ({ type: 'scatter3d', mode: 'lines', x: [p.p10 / 1e9, p.p90 / 1e9], y: [p.y_risk, p.y_risk], z: [p.z_disruption, p.z_disruption], line: { color: 'rgba(158,231,255,.5)', width: 4 }, hoverinfo: 'skip', showlegend: false }))],
+  { scene: { xaxis: { title: 'NPV $bn', gridcolor: '#24314f' }, yaxis: { title: 'risk index', gridcolor: '#24314f' }, zaxis: { title: 'involuntary exits', gridcolor: '#24314f' }, bgcolor: 'rgba(0,0,0,0)', camera: { eye: { x: 1.6, y: -1.6, z: 0.9 } } },
+    margin: { l: 0, r: 0, t: 10, b: 0 }, showlegend: false }, { calc: ['FIN-11', 'DQ-02', 'PPL-02'], note: 'cyan Pareto · violet dominated · red fails · line = NPV P10–P90' });
+}
+R.strategy = async () => {
+  view().innerHTML = `<div class="card">${spin('Running five futures (first time ~90 s, then cached)')}</div>`;
+  const d = S.strat = await api('/api/strategy' + (S.stratW ? '?weights=' + encodeURIComponent(JSON.stringify(S.stratW)) : ''));
+  const rec = d.recommendation, O = d.options, w = d.frontier.weights;
+  view().innerHTML = `<div class="card qhero"><div class="small muted">Executive question</div><b>${esc(d.question)}</b></div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Strategy frontier</h3><div id="sf1" class="chart tall"></div></div>
+    <div class="card"><h3>Five mandates × five futures</h3><div id="sf2" class="chart"></div>
+     <h3 style="margin-top:8px">Weights</h3>${Object.entries(w).map(([k, v]) => `<div class="row small"><span style="width:80px">${k}</span><input type="range" min="0" max="1" step="0.05" value="${v.toFixed(2)}" data-sw="${k}" style="flex:1"><span>${(v * 100).toFixed(0)}%</span></div>`).join('')}</div></div>
+   <div class="card reco" style="margin-top:12px"><div class="row"><span class="pill ok">Recommended</span><b style="font-size:18px">${rec.recommended} · ${esc(rec.name)}</b><span class="muted small">score ${rec.score}</span></div>
+     <ul class="bul"><li>NPV ${fmt.usd(rec.financial.npv)} · 2027 net ${fmt.usd(rec.financial.net_2027)} · payback ${rec.financial.payback}</li><li>Exits ${fmt.int(rec.workforce.involuntary)} · redeployed ${fmt.int(rec.workforce.redeployed)}</li><li>Against: ${esc(rec.strongest_counter)}</li></ul></div>
+   <div class="grid g3" style="margin-top:12px">${O.map(o => `<div class="opt ${o.key === rec.recommended ? 'best' : ''}" data-opt="${o.key}"><div class="row"><b>${o.key}</b><span>${esc(o.name)}</span></div>
+     <div class="row" style="margin:6px 0">${o.mandates.map(m => `<span class="mchip" style="background:${MST[m.status]}" title="${m.id} ${m.status}: ${esc(m.result)}">${m.id}</span>`).join('')}</div>
+     <ul class="bul small">${o.design.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+     <div class="small">NPV <b>${fmt.usd(o.metrics.npv)}</b> · exits <b>${fmt.int(o.metrics.involuntary)}</b> · risk <b>${o.metrics.risk_index}</b></div></div>`).join('')}</div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Waterfall · <span id="wfk">${rec.recommended}</span></h3><div id="sf3" class="chart tall"></div></div><div class="card"><h3>People in motion · <span id="skk">${rec.recommended}</span></h3><div id="sf4" class="chart tall"></div><div id="sfrec" class="small muted"></div></div></div>
+   <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Span distribution</h3><div id="sf5" class="chart"></div></div><div class="card"><h3>Cumulative net cash</h3><div id="sf6" class="chart"></div></div></div>
+   <div class="card" style="margin-top:12px"><h3>Six mandate tensions</h3><div class="grid g3">${d.tensions.map(t => `<div class="mini"><b>${t.id} ${esc(t.title)}</b><ul class="bul small"><li>${esc(t.math)}</li><li>${esc(t.solutions.join(' / '))}</li><li>Decide: ${esc(t.decision)}</li></ul></div>`).join('')}</div></div>`;
+  frontier3d('sf1', d);
+  plot('sf2', [{ type: 'heatmap', x: ['M1', 'M2', 'M3', 'M4', 'M5'], y: O.map(o => o.key), z: O.map(o => o.mandates.map(m => ({ PASS: 2, CONDITIONAL: 1, FAIL: 0 })[m.status] ?? -1)),
+    text: O.map(o => o.mandates.map(m => m.status)), texttemplate: '%{text}', colorscale: [[0, '#7f1d1d'], [0.5, '#92400e'], [1, '#065f46']], showscale: false, zmin: 0, zmax: 2,
+    hovertext: O.map(o => o.mandates.map(m => `${m.mandate}<br>${m.result}<br>${m.exceptions}`)), hoverinfo: 'text' }], { margin: { l: 30, r: 10, t: 10, b: 30 }, yaxis: { autorange: 'reversed' }, xaxis: { side: 'top' } }, { calc: ['ORG-01', 'ORG-02', 'ORG-03', 'FIN-10', 'DQ-02'], note: 'independent recomputation from manager_id edges' });
+  const pick = k => { const o = O.find(x => x.key === k); $('#wfk').textContent = $('#skk').textContent = k;
+    plot('sf3', [{ type: 'waterfall', x: o.bridge.map(b => b.label), y: o.bridge.map(b => b.value / 1e6), measure: o.bridge.map(() => 'relative'), text: o.bridge.map(b => b.category), textposition: 'outside',
+      increasing: { marker: { color: '#34d399' } }, decreasing: { marker: { color: '#f87171' } }, connector: { line: { color: '#2b3858' } } }], { xaxis: { tickangle: -25 }, margin: { b: 120, l: 56, r: 10, t: 20 }, yaxis: { title: '$m' } }, { calc: o.bridge.map(b => b.calc_id), note: 'cash, avoidance and one-time kept separate' });
+    const f = o.sankey, labels = ['Start: ' + f.start.toLocaleString(), ...f.terminals.map(t => `${t.outcome} ${t.count.toLocaleString()}`)];
+    plot('sf4', [{ type: 'sankey', node: { label: labels, pad: 14, color: ['#4f8cff', '#334155', '#8b6cff', '#22d3ee', '#2dd4bf', '#34d399', '#fbbf24', '#f87171'] },
+      link: { source: f.terminals.map(() => 0), target: f.terminals.map((_, i) => i + 1), value: f.terminals.map(t => t.count), color: f.terminals.map((t, i) => i >= 5 ? 'rgba(248,113,113,.35)' : 'rgba(34,211,238,.25)') } }], { margin: { l: 10, r: 10, t: 10, b: 10 } }, { calc: ['PPL-02'], note: f.reconciles ? 'reconciles exactly to start' : 'DOES NOT reconcile' });
+    $('#sfrec').textContent = `Reconciles: ${f.reconciles ? 'yes' : 'NO (' + f.difference + ')'} · contingent ${fmt.int(f.contingent.total)} shown separately · AI ${fmt.int(f.overlays.ai_augmented_fte)} FTE overlay`;
+    const h = o.mandates[2].distribution.hist; plot('sf5', [{ type: 'bar', x: h.map((_, i) => i), y: h, marker: { color: h.map((_, i) => i < 6 ? '#f87171' : '#22d3ee') } }], { xaxis: { title: 'direct reports' }, yaxis: { title: 'managers' },
+      shapes: [{ type: 'line', x0: 5.5, x1: 5.5, yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dash' } }] }, { calc: ['ORG-02'], note: o.mandates[2].result });
+    plot('sf6', O.map((x, i) => ({ type: 'scatter', mode: 'lines', name: x.key, x: x.cashflow.map(c => c.month), y: x.cashflow.map(c => c.cumulative_net / 1e6), line: { width: x.key === k ? 4 : 1.5, color: COLORS[i] } })), { yaxis: { title: '$m' } }, { calc: ['FIN-09'] });
+    view().querySelectorAll('.opt').forEach(e => e.classList.toggle('sel', e.dataset.opt === k)); };
+  pick(rec.recommended);
+  view().querySelectorAll('[data-opt]').forEach(e => e.onclick = () => pick(e.dataset.opt));
+  view().querySelectorAll('[data-sw]').forEach(sl => sl.onchange = () => { const nw = {}; view().querySelectorAll('[data-sw]').forEach(x => nw[x.dataset.sw] = +x.value); S.stratW = nw; R.strategy(); });
+  $('#sf1').on && $('#sf1').on('plotly_click', e => { const k = e.points[0].text; if (k) pick(k); });
+};
 
 // ================================================================== LIVE ENTERPRISE CHANGE SIMULATION
 const STMAP = { 'File received': 'ingest', 'Document processing': 'ingest', 'Information extraction': 'extract', 'Evidence and change detection': 'extract',
