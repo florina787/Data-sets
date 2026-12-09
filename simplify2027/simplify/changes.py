@@ -643,7 +643,8 @@ def _fmtv(v, f):
 def explain(src, changes, items, cmp_rows, mand, bn, sa, parent_ov=None) -> dict:
     ch = [r for r in cmp_rows if r["changed"]]
     same = [r["metric"] for r in cmp_rows if not r["changed"]]
-    what = "; ".join(f"{PARAMS[k]['label']} {current_value(k, parent_ov or {})} -> {v}" for k, v in changes.items())
+    real = {k: v for k, v in changes.items() if not _same(current_value(k, parent_ov or {}), v, k)}
+    what = "; ".join(f"{PARAMS[k]['label']} {current_value(k, parent_ov or {})} -> {v}" for k, v in real.items()) or "none (values already in force)"
     lines = [f"What arrived: {src}.", f"What changed in the inputs: {what}."]
     if ch:
         lines.append("What the engine recalculated: " + "; ".join(f"{r['metric']} {_fmtv(r['original'], r['fmt'])} -> {_fmtv(r['revised'], r['fmt'])} ({r['direction']})" for r in ch[:8]) + ".")
@@ -659,13 +660,15 @@ def explain(src, changes, items, cmp_rows, mand, bn, sa, parent_ov=None) -> dict
     if worse or better:
         lines.append("Bottlenecks: " + "; ".join([f"{b['id']} {b['title']} {b['before']} -> {b['after']}" for b in worse + better][:5]) + ".")
     npv = next(r for r in cmp_rows if r["key"] == "npv")
+    failing = [m["id"] for m in mand if not m["after"]]
     rec = ("Recommendation needs revisiting: a mandate no longer passes." if newly_failed else
+           f"Recommendation is not viable as is: mandate(s) {', '.join(failing)} fail in this version." if failing else
            "Recommendation stands: all mandates still pass and NPV remains positive." if sum(m["after"] for m in mand) == 5 and npv["revised"] > 0 else
            "Recommendation stands with conditions.")
     lines.append(rec)
     decide = []
-    if newly_failed:
-        decide.append(f"approve an exception or change the plan to restore {', '.join(newly_failed)}")
+    if failing:
+        decide.append(f"approve an exception (Operating Committee) or change the plan to restore {', '.join(failing)}")
     if any(k in changes for k in ("protect_units", "exempt_cost")):
         decide.append("confirm the exception formally (Operating Committee approval, expiry date)")
     if any(r["key"] == "payback" and r["changed"] for r in cmp_rows):
@@ -673,7 +676,7 @@ def explain(src, changes, items, cmp_rows, mand, bn, sa, parent_ov=None) -> dict
     if not decide:
         decide.append("note the change; no new decision required")
     lines.append("Leadership must decide: " + "; ".join(decide) + ".")
-    return dict(text="\n".join(lines), changed=[r["metric"] for r in ch], unchanged=same, newly_failed=newly_failed, recommendation=rec,
+    return dict(text="\n".join(lines), failing=failing, changed=[r["metric"] for r in ch], unchanged=same, newly_failed=newly_failed, recommendation=rec,
                 calcs_rerun=["ORG-01..05", "OPT-01", "PPL-01..02", "FIN-01..11", "AI-01..04", "FAIR-01..02", "DQ-02", "BN radar"],
                 generated_by="deterministic template over engine outputs (no language-model numbers)")
 
@@ -879,3 +882,14 @@ def ensure_fixtures(force=False):
                 cv.drawString(40, y, t)
             cv.save()
     return sorted(x.name for x in FIX.iterdir())
+
+
+def reset_demo() -> None:
+    """Clear demo change history (versions after V0, ingestions, connector events). The baseline engine and register are untouched."""
+    with S._lock:
+        c = _db()
+        for t in ("versions", "ingestions", "connector_events", "sync_history"):
+            c.execute(f"delete from {t}")
+        c.commit()
+    S.audit("reset_demo", "change-simulation demo history cleared")
+    _ensure_v0()

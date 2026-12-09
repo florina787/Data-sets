@@ -30,17 +30,17 @@ function plot(id, data, layout = {}, meta) {
 
 // ------------------------------------------------------------------ navigation
 const PAGES = [
-  ['ask', 'Executive Overview', '💬'], ['live', 'Live Change Simulation', '📡'], ['radar', 'Bottleneck Radar', '🎯'], ['war', 'Decision War Room', '⚔️'], ['twin', 'Digital Twin 3D', '🧊'], ['whatif', 'What-if Studio', '🎛️'],
-  ['newinfo', 'New Information', '📰'], ['challenge', 'Stakeholder Challenge', '🗣️'], ['finance', 'Finance & Ledger', '💵'],
-  ['people', 'People & Fairness', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility & Governance', '🗓️'],
-  ['evidence', 'Evidence & Fact Pages', '📚'], ['data', 'Data & ML Lab', '🧪'], ['qwen', 'Qwen Performance Lab', '⚡'],
-  ['present', 'Presentation', '🎬'], ['roadmap', 'Enterprise Roadmap', '🧭'],
+  ['ask', 'Overview', '💬'], ['live', 'Live Change', '📡'], ['radar', 'Bottlenecks', '🎯'], ['war', 'War Room', '⚔️'], ['twin', 'Digital Twin', '🧊'], ['whatif', 'What-if', '🎛️'],
+  ['newinfo', 'New Info', '📰'], ['challenge', 'Challenge', '🗣️'], ['finance', 'Finance', '💵'],
+  ['people', 'People', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility', '🗓️'],
+  ['evidence', 'Evidence', '📚'], ['data', 'Data & ML', '🧪'], ['qwen', 'Qwen Lab', '⚡'],
+  ['present', 'Present', '🎬'], ['roadmap', 'Roadmap', '🧭'],
 ];
 function buildNav() {
   const n = $('#nav');
   PAGES.forEach(([k, label, ic], i) => {
     if (i === PAGES.length - 1) n.insertAdjacentHTML('beforeend', '<div class="sep"></div>');
-    n.insertAdjacentHTML('beforeend', `<button data-p="${k}"><span>${ic}</span>${label}</button>`);
+    n.insertAdjacentHTML('beforeend', `<button data-p="${k}">${label}</button>`);
   });
   n.addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) go(b.dataset.p); });
 }
@@ -58,6 +58,10 @@ function go(p) {
 document.addEventListener('click', async e => {
   const r = e.target.closest('[data-ref]'); if (!r) return;
   const id = r.dataset.ref.split(/[ .]/)[0];
+  if (S.facts && S.facts[id]) { const f = S.facts[id];
+    openModal(`<div class="row"><h2 style="margin:0">${esc(f.id)}</h2><span class="pill">change impact</span><div style="flex:1"></div><button class="btn ghost" id="mclose">Close</button></div><p>${esc(f.title)} · source ${esc(f.source)}${f.ingestion ? ' · ingestion ' + esc(f.ingestion) : ''}</p>
+      <h3 class="muted small">CITATIONS</h3>${f.citations.map(c => `<div class="small">“${esc(c.statement)}” — ${esc(c.source)}, ${esc(c.location)} → <b>${esc(JSON.stringify(c.value))}</b></div>`).join('')}
+      <h3 class="muted small">LINEAGE</h3><div class="lineage">${f.lineage.map(l => `<div><b>${esc(l.step)}</b>: ${esc(l.detail)}</div>`).join('')}</div>`); return; }
   openModal(spin('Loading fact page'));
   try {
     const f = await api(`/api/fact/${encodeURIComponent(id)}`);
@@ -78,7 +82,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.ta
 // ------------------------------------------------------------------ engine state
 async function ensureBase() {
   if (S.base) return S.base;
-  const r = await api('/api/run', { overrides: {}, name: 'Baseline plan (full mandate)' });
+  const r = await api('/api/run', { overrides: S.curOv || {}, name: 'Active scenario' });
   S.base = r.summary; if (!S.cur) { S.cur = r.summary; S.curId = r.scenario_id; }
   return S.base;
 }
@@ -129,8 +133,7 @@ const Chat = {
   log: [],
   init() {
     const th = $('#thread');
-    th.innerHTML = `<div class="msg a fade"><b>Decision Copilot.</b> Ask anything about the mandate, the scenario on screen, or a what-if. The engine calculates; I explain, cite and chart.
-      <div class="small muted" style="margin-top:6px">I follow the page you are on - try "explain this page".</div></div>`;
+    th.innerHTML = `<div class="msg a fade"><b>Decision Copilot</b><ul class="tight"><li>Ask</li><li>What-if</li><li>Challenge</li></ul></div>`;
     th.addEventListener('click', e => { const b = e.target.closest('.sugg button'); if (b) Chat.send(b.textContent); const ap = e.target.closest('[data-apply]'); if (ap) { S.curOv = JSON.parse(ap.dataset.apply); runScenario(S.curOv, 'from copilot').then(() => go(S.page)); } });
     $('#pagesugg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Chat.send(b.textContent); });
     $('#send').onclick = () => Chat.send($('#q').value);
@@ -150,7 +153,7 @@ const Chat = {
     const name = (PAGES.find(x => x[0] === p) || PAGES[0])[1];
     $('#dockctx').innerHTML = `context: <b>${esc(name)}</b>`; $('#wstitle').textContent = name;
     $('#pagesugg').innerHTML = ['Explain this page', ...(PAGE_PROMPTS[p] || [])].map(q => `<button>${esc(q)}</button>`).join('');
-    $('#q').placeholder = `Ask about ${name}, the mandate, or a what-if...`;
+    $('#q').placeholder = 'Ask...';
   },
   note(html) { $('#thread').insertAdjacentHTML('beforeend', `<div class="msg a fade">${html}</div>`); $('#thread').scrollTop = 1e9; },
   async send(q) {
@@ -179,7 +182,7 @@ const Chat = {
 };
 
 R.ask = async () => {
-  view().innerHTML = `<div class="grid g2" id="kp"></div><div class="card" style="margin-top:14px"><h3>Answer canvas</h3><div id="canvas" class="muted small">The latest copilot answer is drawn here at full size, with its numbers.</div></div>`;
+  view().innerHTML = `<div class="grid g2" id="kp"></div><div class="card" style="margin-top:14px"><h3>Answer canvas</h3><div id="canvas" class="muted small">Latest answer</div></div>`;
   const s = await ensureBase(); const k = $('#kp'); if (k) { kpis(S.cur || s, k); k.className = 'grid g4'; }
   if (S.lastAnswer) canvas(S.lastAnswer);
 };
@@ -232,6 +235,194 @@ function gantt(id, f) {
 }
 
 
+
+// ================================================================== LIVE ENTERPRISE CHANGE SIMULATION
+const STMAP = { 'File received': 'ingest', 'Document processing': 'ingest', 'Information extraction': 'extract', 'Evidence and change detection': 'extract',
+  'Validation': 'validate', 'Approval': 'validate', 'Scenario engine': ['lake', 'engine', 'finance', 'workforce', 'ai'], 'Bottleneck engine': 'risk',
+  'Immutable version': 'lake', 'Dashboard refresh': ['twin', 'dash'], 'Copilot notification': 'copilot' };
+const val = (v, f) => v == null ? '-' : f === 'usd' ? fmt.usd(v) : f === 'pct' ? fmt.pct(v) : f === 'int' ? fmt.int(v) : f === 'f1' ? (+v).toFixed(1) : f === 'f2' ? fmt.f2(v) : esc(v);
+R.live = async () => {
+  S.live = S.live || { mode: 'doc' };
+  view().innerHTML = `<div class="card livehdr" id="lvhdr">${spin('Loading scenario state...')}</div>
+    <div class="row" style="margin:12px 0" id="lvtabs">${[['doc', 'A · Document upload'], ['ent', 'B · Enterprise sources'], ['par', 'C · Parameters & stress']].map(([k, l]) => `<button class="btn ${S.live.mode === k ? '' : 'ghost'}" data-m="${k}">${l}</button>`).join('')}
+      <div style="flex:1"></div><button class="btn ghost xs" id="lvcmp">Compare versions</button><button class="btn ghost xs" id="lvrest">Restore original baseline</button></div>
+    <div id="lvmode"></div><div id="lvresult"></div>`;
+  $('#lvtabs').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; S.live.mode = b.dataset.m; document.querySelectorAll('#lvtabs [data-m]').forEach(x => x.className = 'btn ' + (x.dataset.m === S.live.mode ? '' : 'ghost')); liveMode(); };
+  $('#lvrest').onclick = async () => { await fetch('/api/live/activate/V0', { method: 'POST', headers: { 'X-Role': 'executive' } }); S.live.appr = null; S.live.proc = 'idle'; S.live.lastApply = null; S.cur = null; S.base = null; $('#lvresult').innerHTML = ''; setTimeout(liveMode, 300); S.curOv = {}; Chat.note('<b>Original baseline (V0) restored as the active scenario.</b> No version was deleted; V1+ stay in history.'); liveHeader(); };
+  $('#lvcmp').onclick = () => liveCompareUI();
+  await liveHeader(); liveMode();
+  if (S.live.lastApply) liveResult(S.live.lastApply);
+};
+async function liveHeader() {
+  const st = S.liveState = await api('/api/live/state'); const a = st.active;
+  S.curOv = a.overrides || {};
+  $('#scnpill').textContent = `scenario: ${a.id} · ${a.scenario_id}`;
+  const ing = S.live.ing;
+  const h = $('#lvhdr'); if (!h) return;
+  h.innerHTML = `<div class="row"><span class="orb"></span><b style="font-size:16px;letter-spacing:.5px">LIVE ENTERPRISE CHANGE SIMULATION</b><span class="pill syn">SYNTHETIC DOCUMENTS · DEMO CONNECTORS</span></div>
+    <div class="grid g4" style="margin-top:10px">
+      ${[['Current scenario', `${a.id} · ${a.scenario_id}`], ['Baseline version', `${st.baseline.id} (never modified)`], ['Active version', `${a.id} from ${a.parent || '-'}`], ['Last refresh', a.ts],
+         ['Source of information', a.source], ['Detected changes', ing ? Object.entries(ing.counts).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') || '0' : '-'],
+         ['Affected components', ing ? ing.affected_calcs.length : '-'], ['Processing / approval', `${S.live.proc || 'idle'} / ${S.live.appr || (st.in_review ? st.in_review + ' in review' : 'none pending')}`]]
+      .map(([k, v]) => `<div class="mini"><div class="muted small">${k}</div><div>${esc(v)}</div></div>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">Versions: ${st.versions.map(v => `<span class="pill ${v.status === 'ACTIVE' ? 'ok' : ''}" title="${esc(v.source)} · ${esc(v.reason || '')}">${v.id}</span>`).join(' ')}</div>`;
+}
+function liveMode() {
+  const m = $('#lvmode'); if (!m) return;
+  if (S.live.mode === 'doc') {
+    m.innerHTML = `<div class="grid g2"><div class="card"><h3>Upload a document</h3><div id="drop" class="drop"><div style="font-size:28px">⬆</div><b>Drop file</b><div class="small muted">PDF · DOCX · XLSX · CSV · TXT</div><input type="file" id="fin" accept=".pdf,.docx,.xlsx,.csv,.txt" hidden></div></div>
+      <div class="card"><h3>Synthetic demo documents</h3><div class="small muted">Synthetic</div><div class="fixl">${['01_CFO_Financial_Update.pdf', '02_Workforce_Cost_Revision.xlsx', '03_AI_Vendor_Pricing_Update.docx', '04_CIB_Client_Coverage_Requirement.docx', '05_CRO_Risk_and_Control_Constraint.pdf', '06_CHRO_Redeployment_Policy.txt', '07_Training_Capacity_Update.csv', '08_OC_Approval_Delay.txt', '09_Revenue_Forecast_Revision.xlsx', '10_Finance_Memo_CONFLICTING_DRAFT.docx'].map(n => `<button class="btn ghost xs" data-fx="${n}">📄 ${n.replace(/_/g, ' ').replace(/\.\w+$/, '')} <span class="muted">${n.split('.').pop()}</span></button>`).join('')}</div></div></div>
+      <div id="lvpipe"></div><div id="lvreview"></div>`;
+    const drop = $('#drop'), fin = $('#fin');
+    drop.onclick = () => fin.click(); fin.onchange = () => fin.files[0] && liveUpload(fin.files[0]);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && liveUpload(e.dataTransfer.files[0]); };
+    m.querySelectorAll('[data-fx]').forEach(b => b.onclick = async () => { const r = await fetch('/api/live/fixture/' + b.dataset.fx); const blob = await r.blob(); liveUpload(new File([blob], b.dataset.fx)); });
+    if (S.live.ing) { pipeline($('#lvpipe'), S.live.ing.stages); review(S.live.ing); }
+  } else if (S.live.mode === 'ent') liveEnterprise(m);
+  else liveParams(m);
+}
+function pipeline(el, stages, title = 'Document pipeline') {
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3>${title}</h3><div class="pipe">${stages.map((s, i) => `<div class="pst ${s.status}" style="animation-delay:${S.rm ? 0 : i * 0.25}s"><div class="dot"></div><b>${esc(s.stage)}</b><div class="small muted">${esc(s.detail || '')}</div></div>`).join('')}</div></div>`;
+}
+async function liveUpload(file) {
+  S.live.proc = 'processing'; liveHeader();
+  $('#lvpipe').innerHTML = `<div class="card" style="margin-top:14px"><h3>Document pipeline</h3><div class="pipe"><div class="pst running"><div class="dot"></div><b>File received</b><div class="small muted">${esc(file.name)} · ${fmt.int(file.size)} bytes · ${esc(file.type || file.name.split('.').pop())} · ${new Date().toISOString().slice(0, 19)}</div></div><div class="pst running"><div class="dot"></div><b>Parsing and extracting</b><div class="small muted">${spin('waiting for the backend')}</div></div></div></div>`;
+  $('#lvreview').innerHTML = '';
+  const fd = new FormData(); fd.append('file', file); fd.append('source', 'manual upload');
+  const r = await fetch('/api/live/upload', { method: 'POST', body: fd }).then(x => x.json());
+  S.live.proc = r.status === 'REJECTED' ? 'rejected' : 'awaiting review';
+  pipeline($('#lvpipe'), r.stages || []);
+  if (r.status === 'REJECTED') { $('#lvreview').innerHTML = `<div class="card"><b class="notmet">Rejected:</b> ${esc(r.error)}</div>`; Chat.note(`<b>Document rejected:</b> ${esc(file.name)} - ${esc(r.error)}`); liveHeader(); return; }
+  S.live.ing = r; liveHeader(); review(r);
+  Chat.note(`<b>New document received:</b> ${esc(r.filename)}. I found ${r.items.length} candidate change(s): ${Object.entries(r.counts).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}. Awaiting approval.`);
+}
+function review(r, el = $('#lvreview')) {
+  const stc = { NEW: 'ok', CHANGED: 'ok', CONFLICT: 'bad', DUPLICATE: '', MISSING: 'warn', UNCERTAIN: 'warn', OUT_OF_RANGE: 'bad' };
+  const ent = Object.entries(r.entities || {}).filter(([, v]) => v.length);
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3>Extracted information</h3><div class="row small">${ent.map(([k, v]) => `<span class="pill" title="${esc(v.slice(0, 8).map(x => x.value + ' @ ' + x.loc).join('\n'))}">${k}: ${v.length}</span>`).join('')}</div>
+    <div class="small muted" style="margin-top:4px">${esc(r.note)}</div></div>
+    <div class="card" style="margin-top:14px"><h3>Human review · ${esc(r.filename || r.source)}</h3><div class="tbl"><table><tr><th>Accept</th><th>Statement</th><th>Extracted</th><th>Existing</th><th>Proposed</th><th>Source / location</th><th>Confidence</th><th>Status</th><th>Impact</th></tr>
+    ${r.items.map(i => { const can = ['NEW', 'CHANGED', 'CONFLICT', 'UNCERTAIN'].includes(i.status);
+      const inp = !can ? '<span class="muted">n/a</span>' : i.status === 'CONFLICT' ? `<input type="radio" name="cf_${i.param}" value="${i.item_id}">` : `<input type="checkbox" value="${i.item_id}" ${i.auto_acceptable ? 'checked' : ''}>`;
+      return `<tr><td>${inp}</td><td>${esc(i.statement)}</td><td><code>${esc(i.extracted_text || '-')}</code></td><td>${esc(JSON.stringify(i.existing_value))}</td><td><b>${esc(JSON.stringify(i.proposed_value))}</b><div class="small muted">${esc(i.label)} · ${esc(i.tag)}</div></td>
+      <td class="small">${esc(i.source)}<br>${esc(i.loc)}</td><td>${(i.confidence * 100).toFixed(0)}%<div class="small muted">${esc(i.confidence_basis)}</div></td><td><span class="pill ${stc[i.status]}">${i.status}</span></td><td class="small">${esc(i.impact)}<br>${i.affected_calcs.map(c => ref(c)).join(' ')}</td></tr>`; }).join('')}</table></div>
+    <ul class="tight small muted"><li>Conflict: pick one</li><li>Uncertain: unticked</li><li>Missing / duplicate: blocked</li></ul>
+    <div class="row" style="margin-top:10px"><input id="apname" placeholder="Approver name" value="${esc(S.live.approver || '')}"><input id="apreason" style="flex:1" placeholder="Reason for accepting (required)"><select id="aprole"><option value="executive">executive</option><option value="people_analytics">people_analytics</option><option value="hr_business_partner">hr_business_partner (cannot approve)</option></select><button class="btn" id="apgo">Approve and recalculate</button></div><div id="aperr" class="small notmet"></div></div>`;
+  $('#apgo').onclick = () => { const acc = [...el.querySelectorAll('input[type=checkbox]:checked,input[type=radio]:checked')].map(x => x.value);
+    if (!acc.length) { $('#aperr').textContent = 'Select at least one change.'; return; }
+    S.live.approver = $('#apname').value;
+    liveApply({ ingestion: r.id, accept: acc, approver: $('#apname').value, reason: $('#apreason').value }, $('#aprole').value); };
+}
+async function liveApply(body, role = 'executive') {
+  S.live.proc = 'recalculating'; S.live.appr = 'approved - running engines'; liveHeader();
+  const ov = cinema(); ov.set('source', 'done'); ov.set('ingest', 'done'); ov.set('extract', 'done'); ov.set('validate', 'running'); ov.msg('Validating and recording approval...');
+  let r;
+  try {
+    r = await fetch('/api/live/apply', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Role': role }, body: JSON.stringify(body) }).then(x => x.json());
+  } catch (e) { r = { status: 'FAILED', error: e.message, stages: [] }; }
+  if (r.status !== 'APPLIED') {
+    ov.set('validate', 'failed'); ov.msg(`<b class="notmet">${esc(r.status)}</b> · ${esc(r.error || '')} · nothing was applied; the active scenario is unchanged.`, true);
+    S.live.proc = 'failed'; S.live.appr = r.status.toLowerCase(); liveHeader(); $('#aperr') && ($('#aperr').textContent = r.error || r.status);
+    Chat.note(`<b>Change not applied (${esc(r.status)}):</b> ${esc(r.error || '')}. The active scenario is unchanged.`); return;
+  }
+  // replay the backend's confirmed stage log in order (all already confirmed)
+  for (const s of r.stages) { const ks = [].concat(STMAP[s.stage] || []); ks.forEach(k => ov.set(k, s.status === 'done' ? 'done' : 'failed')); ov.msg(`${esc(s.stage)}: ${esc(s.detail)}`); await new Promise(z => setTimeout(z, S.rm ? 0 : 450)); }
+  ov.msg(`<b class="met">${r.version} is live</b> · created from ${r.parent} in ${r.elapsed_s}s · ${r.explanation.changed.length} metrics changed, ${r.explanation.unchanged.length} unchanged`, true);
+  S.curOv = r.overrides; S.cur = null; S.base = null; S.live.lastApply = r; S.live.proc = 'complete'; S.live.appr = `approved (${r.version})`; S.live.ing = null;
+  liveHeader(); liveMode(); liveResult(r);
+  Chat.note(`<b>Scenario ${r.version} - what changed</b><pre class="ans">${esc(r.explanation.text)}</pre><div class="foot">Fact page: ${ref(r.fact_page.id, r.fact_page.id)} · ${esc(r.explanation.generated_by)}</div>`);
+  S.facts = S.facts || {}; S.facts[r.fact_page.id] = r.fact_page;
+}
+function cinema() {
+  let o = $('#cine'); if (o) o.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div id="cine"><div class="cbox"><div class="row"><b>Change propagation · live backend state</b><span class="small muted">cyan done · amber running · red failed</span><div style="flex:1"></div><button class="btn ghost xs" id="cclose">Close</button></div><div id="c3d"></div><div id="cmsg" class="small"></div></div></div>`);
+  let h = null; const list = {};
+  const fallback = () => { $('#c3d').innerHTML = `<div class="pipe">${['source', 'ingest', 'extract', 'validate', 'lake', 'engine', 'finance', 'workforce', 'ai', 'risk', 'twin', 'dash', 'copilot'].map(k => `<div class="pst idle" id="cf_${k}"><div class="dot"></div><b>${k}</b></div>`).join('')}</div>`; };
+  if (S.rm) fallback(); else import('/live3d.js').then(m => { h = m.mount($('#c3d'), { reduced: S.rm }); Object.entries(list).forEach(([k, s]) => h.setState(k, s)); }).catch(fallback);
+  $('#cclose').onclick = () => { h && h.dispose(); $('#cine').remove(); };
+  return { set(k, s) { list[k] = s; if (h) h.setState(k, s); const e = $('#cf_' + k); if (e) e.className = 'pst ' + s; if (s === 'done') ['lake', 'engine'].includes(k); },
+    msg(t, keep) { $('#cmsg') && ($('#cmsg').innerHTML = t); } };
+}
+function liveResult(r) {
+  const el = $('#lvresult'); if (!el) return;
+  const rows = r.compare_parent, A = r.charts_before, B = r.charts_after;
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3>${r.parent} → ${r.version} · before and after</h3><div class="tbl"><table><tr><th>Metric</th><th>${r.parent}</th><th>${r.version}</th><th>Change</th><th>%</th><th>Direction</th><th>Source</th></tr>
+    ${rows.map(x => `<tr class="${x.changed ? 'chg ' + x.direction : 'same'}"><td>${esc(x.metric)}</td><td>${val(x.original, x.fmt)}</td><td><b>${val(x.revised, x.fmt)}</b></td><td>${x.abs_change == null ? (x.changed ? 'changed' : '-') : val(x.abs_change, x.fmt)}</td><td>${x.pct_change == null ? '' : fmt.pct(x.pct_change)}</td><td>${x.direction}</td><td>${ref(x.calc)}</td></tr>`).join('')}</table></div>
+    <div class="small muted">Grey = unchanged</div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Financial waterfall transformation</h3><div class="row"><button class="btn ghost xs" id="wfplay">▶ Replay ${r.parent} → ${r.version}</button></div><div id="lv1" class="chart tall"></div></div>
+      <div class="card"><h3>Mandate monitor</h3><table><tr><th>Mandate</th><th>${r.parent}</th><th>${r.version}</th><th>Evidence</th></tr>${r.mandates.map(m => `<tr><td>${m.id} ${esc(m.target)}</td><td class="${m.before ? 'met' : 'notmet'}">${m.before ? 'PASS' : 'FAIL'}</td><td class="${m.after ? 'met' : 'notmet'}"><b>${m.after ? 'PASS' : 'FAIL'}</b></td><td class="small">${esc(m.after_value)}</td></tr>`).join('')}</table>
+      <h3 style="margin-top:12px">Bottleneck changes</h3><table>${r.bottlenecks.filter(b => b.change !== 'same').map(b => `<tr><td>${b.id}</td><td>${esc(b.title)}</td><td>${b.before || 'new'} → <b>${b.after}</b></td><td class="small">${esc(b.mitigation)}</td></tr>`).join('') || '<tr><td class="muted">No severity changed.</td></tr>'}</table></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Cumulative net cash: ${r.parent} vs ${r.version}</h3><div id="lv2" class="chart"></div></div><div class="card"><h3>Bottleneck radar: before vs after</h3><div id="lv3" class="chart"></div></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Workforce flows (${r.version})</h3><div id="lv4" class="chart"></div></div><div class="card"><h3>Layers: ${r.parent} vs ${r.version}</h3><div id="lv5" class="chart"></div></div></div>`;
+  const wf = (C, name) => ({ type: 'waterfall', name, x: C.bridge.map(x => x.label), y: C.bridge.map(x => x.value / 1e6), measure: C.bridge.map(() => 'relative'), text: C.bridge.map(x => x.calc_id), textposition: 'outside',
+    increasing: { marker: { color: '#34d399' } }, decreasing: { marker: { color: '#f87171' } }, connector: { line: { color: '#2b3858' } } });
+  const draw = C => plot('lv1', [wf(C, 'bridge')], { title: `Savings bridge ($m) · ${C === A ? r.parent : r.version}`, xaxis: { tickangle: -25 }, margin: { b: 120, l: 56, r: 10, t: 30 } }, { calc: C.bridge.map(x => x.calc_id), note: 'engine output per version' });
+  const play = () => { draw(A); setTimeout(() => draw(B), S.rm ? 0 : 900); }; play(); $('#wfplay').onclick = play;
+  plot('lv2', [[A, r.parent, '#8b6cff'], [B, r.version, '#22d3ee']].map(([C, n, c]) => ({ type: 'scatter', mode: 'lines', name: n, x: C.cashflow_monthly.map(m => m.month), y: C.cashflow_monthly.map(m => m.cumulative_net / 1e6), line: { color: c, width: 3 } })),
+    { title: `Payback ${A.finance.payback_month} → ${B.finance.payback_month}`, yaxis: { title: '$m' } }, { calc: ['FIN-09'] });
+  plot('lv3', [[A, r.parent, '#8b6cff'], [B, r.version, '#f87171']].map(([C, n, c]) => ({ type: 'scatterpolar', name: n, r: [...C.radar.map(x => x.level), C.radar[0].level], theta: [...C.radar.map(x => x.dimension), C.radar[0].dimension], fill: 'toself', line: { color: c }, opacity: 0.7 })),
+    { polar: { bgcolor: 'rgba(0,0,0,0)', radialaxis: { range: [0, 3], tickvals: [1, 2, 3], ticktext: ['Low', 'Med', 'High'] } } }, { calc: ['DQ-02'], note: 'severity by rule, not probability' });
+  sankey('lv4', B);
+  const ks = Object.keys(A.layer_dist.baseline).map(Number).sort((a, b) => a - b);
+  plot('lv5', [[A, r.parent, '#8b6cff'], [B, r.version, '#22d3ee']].map(([C, n, c]) => ({ type: 'bar', name: n, x: ks.map(k => 'L' + k), y: ks.map(k => C.layer_dist.future[k] || 0), marker: { color: c } })), { barmode: 'group' }, { calc: ['ORG-01'] });
+}
+async function liveEnterprise(m) {
+  m.innerHTML = spin('Loading enterprise sources...');
+  const [st, lib, hist] = await Promise.all([api('/api/live/state'), api('/api/live/library'), api('/api/live/history')]);
+  m.innerHTML = `<div class="grid g3">${st.connectors.map(c => `<div class="card conn"><div class="row"><b>${esc(c.name)}</b><span class="pill warn">${c.mode}</span></div><div class="small muted">${esc(c.scope)}</div>
+      <div class="small">Last sync: ${c.last_sync || 'never'} · events ${c.events}</div>${c.kind === 'structured' ? `<div class="small" style="margin:6px 0">Next synthetic event: “${esc(c.event.statement)}”</div><button class="btn ghost xs" data-ev="${c.id}">Trigger event</button>` : '<div class="small" style="margin:6px 0">Pick a library document below.</div>'}</div>`).join('')}</div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>SharePoint library · ${esc(lib.label)}</h3><div class="row"><button class="btn ghost xs" id="spsync">Run scheduled sync</button><span id="spsyncout" class="small muted"></span></div>
+      ${Object.entries(lib.folders).map(([f, ds]) => `<div class="folder"><b>📁 ${esc(f)}</b>${ds.map(d => `<div class="doc row"><span>📄 ${esc(d.name)}</span><span class="small muted">${fmt.int(d.bytes)} B · ${d.synced ? 'synced' : 'new'}</span><div style="flex:1"></div><a class="small" href="/api/live/fixture/${encodeURIComponent(d.name)}" target="_blank">preview</a><button class="btn ghost xs" data-sp="${esc(d.path)}">New-file event</button></div>`).join('')}</div>`).join('')}</div>
+      <div class="card"><h3>Automation sequence</h3><div id="autoseq"></div><h3 style="margin-top:12px">Synchronisation history</h3><div class="tbl" style="max-height:260px"><table><tr><th>Time</th><th>Connector</th><th>Kind</th><th>Detail</th></tr>${hist.map(h => `<tr><td class="small">${h.ts}</td><td>${h.connector}</td><td>${h.kind}</td><td class="small">${esc(h.detail)}</td></tr>`).join('')}</table></div></div></div>
+    <div id="entreview"></div>`;
+  const seq = ['New document detected', 'File downloaded', 'Content extracted', 'Entity resolution', 'Change detection', 'Validation', 'Approval', 'Scenario recalculation', 'Dashboard refresh', 'Copilot notification'];
+  const showSeq = (statuses) => $('#autoseq').innerHTML = `<div class="pipe">${seq.map((s, i) => `<div class="pst ${statuses[i] || 'idle'}"><div class="dot"></div><b>${s}</b></div>`).join('')}</div>`;
+  showSeq([]);
+  const handle = async (url, body) => {
+    showSeq(['running']);
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(x => x.json());
+    if (r.status === 'DUPLICATE') { showSeq(['done', 'failed']); $('#entreview').innerHTML = `<div class="card" style="margin-top:14px"><b>Duplicate event ignored</b> (${esc(r.event_id)}): already processed as ${esc(r.ingestion)} at ${esc(r.first_seen)}. Idempotency check passed.</div>`; Chat.note(`<b>Connector event ignored</b> - duplicate of ${esc(r.ingestion)}.`); return; }
+    if (!r.id) { showSeq(['done', 'failed']); $('#entreview').innerHTML = `<div class="card notmet">${esc(r.error || r.detail || 'failed')}</div>`; return; }
+    showSeq(r.automation.map(a => a.status));
+    S.live.ing = r; liveHeader(); review(r, $('#entreview'));
+    Chat.note(`<b>Enterprise event (DEMO SIMULATION):</b> ${esc(r.source)} → ${r.items.length} candidate change(s). Awaiting approval.`);
+  };
+  m.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => handle('/api/live/connector/sharepoint', { path: b.dataset.sp }));
+  m.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => handle('/api/live/connector/' + b.dataset.ev, {}));
+  $('#spsync').onclick = async () => { const r = await api('/api/live/sync', {}); $('#spsyncout').textContent = `checked ${r.checked}; new: ${r.new.length ? r.new.join(', ') : 'none'}`; };
+}
+async function liveParams(m) {
+  const d = await api('/api/live/params');
+  const ctl = p => { if (p.key === 'start_date') return `<input type="date" data-k="${p.key}" value="${p.current}" min="2026-12-14">`;
+    if (p.key === 'protect_units' || p.key === 'exempt_cost') return `<select data-k="${p.key}" multiple size="3">${S.meta.units.map(u => `<option ${(p.current || []).includes(u.key) ? 'selected' : ''}>${u.key}</option>`).join('')}</select>`;
+    return `<input type="range" data-k="${p.key}" min="${p.lo}" max="${p.hi}" step="${p.step}" value="${p.current ?? 0}"><output>${p.current}</output>`; };
+  m.innerHTML = `<div class="card"><h3>Parameters</h3><div class="grid g3">${d.params.map(p => `<div class="mini param" data-p="${p.key}"><div class="row"><b>${esc(p.label)}</b><span class="pill">${esc(p.tag)}</span>${p.confirm ? '<span class="pill warn">confirm</span>' : ''}</div>
+    <div class="small muted">${esc(p.unit)} · register ${ref(p.aid)} · affects ${p.calcs.map(c => ref(c)).join(' ')}</div>${ctl(p)}<div class="small">previous <b>${esc(JSON.stringify(p.current))}</b> → new <b class="nv">-</b></div></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><input id="preason" style="flex:1" placeholder="Reason for the change (required)"><input id="pname" placeholder="Approver" value="${esc(S.live.approver || '')}"><label class="small"><input type="checkbox" id="pconf"> I confirm changes marked “confirm”</label><button class="btn" id="pgo">Apply parameter changes</button></div><div id="perr" class="small notmet"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Compound stress scenarios</h3><div class="row">${Object.entries(d.compound).map(([k, v]) => `<button class="btn ghost" data-cp="${esc(k)}" title="${esc(JSON.stringify(v))}">${esc(k)}</button>`).join('')}</div></div>`;
+  const changed = {};
+  m.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { const k = i.dataset.k; const p = d.params.find(x => x.key === k);
+    let v = i.type === 'range' ? +i.value : i.multiple ? [...i.selectedOptions].map(o => o.value) : i.value;
+    if (i.nextElementSibling && i.nextElementSibling.tagName === 'OUTPUT') i.nextElementSibling.textContent = v;
+    if (JSON.stringify(v) === JSON.stringify(p.current)) delete changed[k]; else changed[k] = v;
+    i.closest('.param').classList.toggle('dirty', k in changed); i.closest('.param').querySelector('.nv').textContent = k in changed ? JSON.stringify(v) : '-'; });
+  $('#pgo').onclick = () => { const keys = Object.keys(changed); if (!keys.length) { $('#perr').textContent = 'Change at least one parameter.'; return; }
+    if (keys.some(k => d.params.find(p => p.key === k).confirm) && !$('#pconf').checked) { $('#perr').textContent = 'Some changes need explicit confirmation.'; return; }
+    liveApply({ direct: changed, reason: $('#preason').value, approver: $('#pname').value }); };
+  m.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const reason = $('#preason').value || `Compound stress test: ${b.dataset.cp}`; liveApply({ compound: b.dataset.cp, reason, approver: $('#pname').value || 'facilitator' }); });
+}
+async function liveCompareUI() {
+  const st = S.liveState || await api('/api/live/state');
+  const el = $('#lvresult');
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3>Compare any two versions</h3><div class="row"><select id="ca">${st.versions.map(v => `<option>${v.id}</option>`).join('')}</select> vs <select id="cb">${st.versions.map(v => `<option ${v.status === 'ACTIVE' ? 'selected' : ''}>${v.id}</option>`).join('')}</select><button class="btn" id="cgo">Compare</button></div>
+    <div class="tbl" style="margin-top:8px"><table><tr><th>Version</th><th>Parent</th><th>Created</th><th>Source</th><th>Approver</th><th>Reason</th><th>Status</th><th></th></tr>${st.versions.map(v => `<tr><td>${v.id}</td><td>${v.parent || '-'}</td><td class="small">${v.ts}</td><td class="small">${esc(v.source)}</td><td>${esc(v.approver)} (${esc(v.role)})</td><td class="small">${esc(v.reason)}</td><td>${v.status}</td><td>${v.status !== 'ACTIVE' ? `<button class="btn ghost xs" data-act="${v.id}">Make active</button>` : ''}</td></tr>`).join('')}</table></div><div id="cout"></div></div>`;
+  el.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { await fetch('/api/live/activate/' + b.dataset.act, { method: 'POST', headers: { 'X-Role': 'executive' } }); Chat.note(`<b>${b.dataset.act} is now the active scenario.</b>`); await liveHeader(); liveCompareUI(); });
+  $('#cgo').onclick = async () => { $('#cout').innerHTML = spin('Loading both versions from the engine cache...'); const c = await api(`/api/live/compare?a=${$('#ca').value}&b=${$('#cb').value}`);
+    liveResult({ parent: c.a.id, version: c.b.id, compare_parent: c.rows, charts_before: c.charts_a, charts_after: c.charts_b, mandates: c.charts_b.compliance.map((x, i) => ({ id: x.id, target: x.target, before: c.charts_a.compliance[i].met, after: x.met, after_value: x.value })),
+      bottlenecks: [] }); };
+}
+
 // ---- Bottleneck Radar
 function radarChart(id, d) {
   const r = d.radar;
@@ -250,7 +441,7 @@ R.radar = async () => {
     <div class="card"><h3>Selected dimension</h3><div id="brsel" class="small muted">Click a dimension on the radar, or a row below.</div></div></div>
     <div class="card" style="margin-top:14px"><h3>Mitigation priority engine</h3><div class="tbl"><table><tr><th>#</th><th>Bottleneck</th><th>Sev</th><th>Evidence</th><th>When</th><th>Action</th><th>Owner</th><th>Deadline</th><th>KPI / escalation</th></tr>
       ${d.priorities.map(r => `<tr data-bn="${r.bottleneck}"><td>${r.rank}</td><td><b>${r.bottleneck}</b> ${esc(r.title)}</td><td><span class="pill ${sevc[r.severity]}">${r.severity}</span></td><td>${r.evidence_type}</td><td>${r.horizon}</td><td>${esc(r.action)}</td><td>${esc(r.owner)}</td><td>${r.deadline}</td><td class="small">${esc(r.kpi)} · <i>${esc(r.escalation)}</i></td></tr>`).join('')}</table></div>
-      <div class="small muted">Ranking: severity, then time to impact, then exposure, then downstream effects. Owners are proposed. ${esc(d.legend.measured)} / ${esc(d.legend.modeled)} / ${esc(d.legend.assumed)}.</div></div>
+      <div class="small muted">Rank: severity › urgency › exposure › downstream · owners proposed · ${esc(d.legend.measured)} / ${esc(d.legend.modeled)} / ${esc(d.legend.assumed)}.</div></div>
     <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Propagation network</h3><div id="br2" class="chart tall"></div></div>
       <div class="card"><h3>Unit x category heatmap</h3><div id="br3" class="chart tall"></div></div></div>
     <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Mitigation simulator (re-runs the engine)</h3><div class="row"><select id="mitsel">${[...lib.simulatable, ...lib.whatifs].map(x => `<option>${x}</option>`).join('')}</select><button class="btn" id="mitgo">Simulate</button></div><div id="mitout" class="small" style="margin-top:8px"></div><div id="br5" class="chart"></div></div>
@@ -377,7 +568,7 @@ R.whatif = async () => {
     const v = ov[k] ?? p[k]; return `<div class="small" style="margin-bottom:6px">${l} <b id="v_${k}">${fmt[f](v)}</b> <span class="muted">(default ${fmt[f](p[k])})</span><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-k="${k}" data-f="${f}"></div>`; }).join('')}
     <div class="small">Exceptions: ${S.meta.exceptions.map(e => `<label title="${esc(e.unit + ': ' + e.rule)}"><input type="checkbox" data-ex="${e.exception_id}"> ${e.exception_id}</label>`).join(' ')}</div>
     <div class="row" style="margin-top:10px"><input id="sname" placeholder="Scenario name" style="flex:1"><button class="btn" id="srun">Run</button><button class="btn ghost" id="sreset">Reset</button></div>
-    <div class="small muted" style="margin-top:6px">Runs the full engine (~10-15 s). The baseline register is never edited: levers are scenario overrides with provenance.</div></div>
+    <div class="small muted" style="margin-top:6px">Full engine run · baseline untouched</div></div>
     <div style="grid-column:span 2"><div class="grid g4" id="wk"></div><div class="card" style="margin-top:14px"><h3>Scenario vs baseline</h3><div id="wdiff">${spin('Loading baseline')}</div></div>
     <div class="card" style="margin-top:14px"><h3>Simulator record</h3><div id="wprov" class="small"></div><div class="row" style="margin-top:8px"><button class="btn ghost" id="sdup">Duplicate</button><button class="btn ghost" id="sexp">Export JSON</button><select id="scmp"></select><button class="btn ghost" id="scmpb">Compare with selected</button></div><div id="scmpo"></div></div></div></div>`;
   view().querySelectorAll('[data-k]').forEach(sl => sl.oninput = () => $('#v_' + sl.dataset.k).textContent = fmt[sl.dataset.f](+sl.value));
@@ -411,7 +602,7 @@ function expand(o) {
 R.newinfo = async () => {
   view().innerHTML = `<div class="grid g2"><div class="card"><h3>New information</h3><textarea id="nt" rows="3" style="width:100%" placeholder="e.g. Finance now says redeployment was 25% in 2026, not 35%"></textarea>
     <div class="row" style="margin-top:8px"><select id="np">${LEVERS.map(l => `<option value="${l[0]}">${l[1]}</option>`).join('')}<option value="headcount">Headcount</option></select><input id="nv" placeholder="new value e.g. 0.25"><button class="btn" id="ngo">Record and re-run</button></div>
-    <p class="small muted">The original evidence and assumption register are never overwritten: the new value is stored as a dated scenario input with before/after scenario IDs.</p></div>
+    <p class="small muted">Stored as dated scenario input · register untouched</p></div>
     <div class="card"><h3>History</h3><div id="nh" class="tbl small"></div></div></div><div id="nout" style="margin-top:14px"></div>`;
   const hist = async () => { const h = await api('/api/newinfo'); $('#nh').innerHTML = `<table>${h.map(x => `<tr><td>${x.created}</td><td>${esc(x.text)}</td><td>${esc(x.overrides)}</td></tr>`).join('')}</table>`; };
   hist();
@@ -433,7 +624,7 @@ R.challenge = async () => {
   const d = await api('/api/warroom/S1');
   const P = S.meta.stakeholders;
   view().innerHTML = `<div class="card"><h3>Positions (the case's fictional executive positions)</h3><table>${Object.entries(P).map(([k, v]) => `<tr><td><b>${k}</b></td><td>${esc(v)}</td></tr>`).join('')}</table></div>
-   <div class="card" style="margin-top:14px"><h3>Who supports or objects to each option - computed from engine outputs, no consensus manufactured</h3><table><tr><th>Stakeholder</th>${d.options.map(o => `<th>${o.key} · ${esc(o.name)}</th>`).join('')}</tr>
+   <div class="card" style="margin-top:14px"><h3>Stakeholder stance (engine-derived)</h3><table><tr><th>Stakeholder</th>${d.options.map(o => `<th>${o.key} · ${esc(o.name)}</th>`).join('')}</tr>
    ${Object.keys(P).filter(k => d.options.some(o => (o.stakeholders || []).some(x => x.stakeholder === k))).map(k => `<tr><td><b>${k}</b></td>${d.options.map(o => { const x = (o.stakeholders || []).find(y => y.stakeholder === k); return `<td>${x ? `<span class="st ${x.stance}">${x.stance}</span><div class="small muted">${esc(x.reason)}</div>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table></div>
    <div class="card" style="margin-top:14px"><h3>Challenge the plan</h3><div class="sugg">${['What does the CFO\'s 14,000 mean?', 'Can IRM keep spans of 6 and meet layer 7?', 'Is anything double counted in the savings?', 'What if redeployment is 60%?', 'Which notices drive the timeline?', 'How are keepers selected?'].map(q => `<button>${q}</button>`).join('')}</div><div id="chout" style="margin-top:10px"></div></div>`;
   view().querySelector('.sugg').onclick = async e => { const b = e.target.closest('button'); if (!b) return; $('#chout').innerHTML = spin(); const r = await api('/api/chat', { question: b.textContent }); $('#chout').innerHTML = `<pre class="ans">${esc(r.text)}</pre><div class="small">${r.citations.map(c => ref(c)).join(' · ')}</div>`; };
@@ -468,7 +659,7 @@ R.people = async () => {
   const s = S.cur || await ensureBase();
   view().innerHTML = `<div class="grid g2"><div class="card"><h3>Layer pyramid</h3><div id="p1" class="chart tall"></div></div><div class="card"><h3>Span distribution</h3><div id="p2" class="chart tall"></div></div>
     <div class="card"><h3>Displaced managers flow</h3><div id="p3" class="chart tall"></div></div><div class="card"><h3>Top-rated manager retention after restructuring</h3><div id="p4" class="chart tall"></div></div></div>
-    <div class="card" style="margin-top:14px"><h3>Adverse-impact screen · screening flags for counsel, not legal findings · protected characteristics are never used to select</h3><div class="tbl" id="pf"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Adverse-impact screen · flags for counsel</h3><div class="tbl" id="pf"></div></div>
     <div class="card" style="margin-top:14px"><h3>Notice plan</h3><div id="pl" class="small"></div></div>
     <div class="card" style="margin-top:14px"><h3>Unit design</h3><div class="tbl" id="pu"></div></div>`;
   layers('p1', s);
@@ -487,7 +678,7 @@ R.people = async () => {
 R.exceptions = async () => {
   view().innerHTML = `<div class="card"><h3>Exception register</h3><table><tr><th>ID</th><th>Unit</th><th>Rule excepted</th><th>Justification</th><th>Evidence</th><th>Approver</th><th>Review</th><th>Expires</th></tr>${S.meta.exceptions.map(e => `<tr><td>${e.exception_id}</td><td>${e.unit}</td><td>${esc(e.rule)}</td><td class="small">${esc(e.justification)}</td><td class="small">${esc(e.evidence)}</td><td>${esc(e.approver)}</td><td>${e.review}</td><td>${e.expires}</td></tr>`).join('')}</table></div>
    <div class="card" style="margin-top:14px"><h3>Raw compliance vs compliance with approved exceptions</h3><div class="row small">${S.meta.exceptions.map(e => `<label><input type="checkbox" data-ex="${e.exception_id}"> ${e.exception_id}</label>`).join(' ')}<button class="btn" id="exgo">Run with exceptions</button></div><div id="exout" style="margin-top:10px"></div>
-   <p class="small muted">Exceptions are shown separately: the denominators never change silently and excepted units remain visible in raw compliance.</p></div>`;
+   <p class="small muted">Exceptions shown separately · denominators fixed</p></div>`;
   $('#exgo').onclick = async () => {
     const ids = [...view().querySelectorAll('[data-ex]:checked')].map(x => x.dataset.ex); $('#exout').innerHTML = spin();
     const [a, b] = await Promise.all([api('/api/run', { overrides: {} }), api('/api/run', { overrides: expand({ __exceptions: ids }) })]);
@@ -567,7 +758,7 @@ R.present = async () => {
     `<div class="slide"><h1>The CRO's request cannot hold as stated</h1><div class="big">${ref('ORG-04', '9,331')} &lt; 15,549</div><p>Spans of 6 with a 7-layer limit cap one IRM line at 9,331 people. Choose: span up to 10, a second IRM head, or a time-bound layer exception.</p></div>`,
     `<div class="slide"><h1>Money</h1><div id="ps1" class="chart tall"></div></div>`,
     `<div class="slide"><h1>Timeline is tight: ${f.buffer_weeks} weeks of buffer</h1><div id="ps2" class="chart tall"></div></div>`,
-    `<div class="slide"><h1>People</h1><p>${fmt.int(s.people.redeployed)} redeployed · ${fmt.int(s.people.exits)} exits · ${fmt.int(s.people.reassigned)} employees change manager · ~${fmt.int(s.attrition.expected_extra_regretted)} extra top-rated departures expected.</p><p class="muted">Selection uses span, rating and critical skills only; adverse-impact screens go to counsel before notices.</p></div>`,
+    `<div class="slide"><h1>People</h1><p>${fmt.int(s.people.redeployed)} redeployed · ${fmt.int(s.people.exits)} exits · ${fmt.int(s.people.reassigned)} employees change manager · ~${fmt.int(s.attrition.expected_extra_regretted)} extra top-rated departures expected.</p><p class="muted">Span · rating · skills only · counsel review</p></div>`,
     `<div class="slide"><h1>Decision asked today</h1><ol><li>Approve the common framework with two controlled exceptions (IRM cost, branch depth) and expiry dates.</li><li>Approve legal review and notices plan (latest notice ${esc(s.legal.latest_notice_for_2027_exit)}).</li><li>Quarterly re-run of this model with real data under governance.</li></ol></div>`,
   ];
   let i = 0;
@@ -594,6 +785,7 @@ R.roadmap = async () => {
 };
 
 // ------------------------------------------------------------------ boot
+addEventListener('hashchange', () => { const p = location.hash.slice(1); if (p && p !== S.page) go(p); });
 (async function boot() {
   const rmb = $('#rm'); rmb.checked = S.rm; rmb.onchange = () => { S.rm = rmb.checked; document.body.classList.toggle('rm', S.rm); };
   document.body.classList.toggle('rm', S.rm);
@@ -601,6 +793,7 @@ R.roadmap = async () => {
   buildNav(); Chat.init();
   S.meta = await api('/api/meta');
   $('#provpill').textContent = `assistant: ${S.meta.provider.active}${S.meta.provider.model !== 'none' ? ' · ' + S.meta.provider.model : ' (deterministic)'}`;
+  try { const st = await api('/api/live/state'); S.curOv = st.active.overrides || {}; $('#scnpill').textContent = `scenario: ${st.active.id} · ${st.active.scenario_id}`; } catch (e) { }
   go((location.hash || '#ask').slice(1));
   ensureBase().catch(() => { });
 })();

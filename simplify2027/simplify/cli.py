@@ -66,6 +66,10 @@ def main(argv: list[str]) -> None:
         from . import ml
         r = ml.train_all()
         print("models:", [(x["model"], x["status"]) for x in r["registry"]])
+    if cmd == "reset-demo":
+        from . import changes
+        changes.reset_demo()
+        print("demo change history cleared; V0 recreated")
     if cmd in ("benchmark", "all"):
         from . import benchmark
         benchmark.main()

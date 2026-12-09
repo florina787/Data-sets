@@ -242,6 +242,127 @@ def bn_library():
                    stress={k: v[0] for k, v in BN.STRESS.items()}, edges=BN.EDGES))
 
 
+
+# ----------------------------------------------------------------------------- live enterprise change simulation
+from fastapi import File, Form, UploadFile  # noqa: E402
+from simplify import changes as CH  # noqa: E402
+
+
+class ApplyReq(BaseModel):
+    ingestion: str | None = None
+    accept: list[str] = []
+    approver: str = ""
+    reason: str = ""
+    direct: dict | None = None
+    compound: str | None = None
+    base_version: str | None = None
+
+
+def _live_charts(s: dict) -> dict:
+    from simplify import bottleneck as BN
+    b = BN.detect(s)
+    return dict(bridge=s["bridge"], layer_dist=s["layer_dist"], sankey=s["sankey"], cashflow_monthly=s["cashflow_monthly"], compliance=s["compliance"],
+                ai=dict(by_unit=s["ai"]["by_unit"], capacity_fte=s["ai"]["capacity_fte"], cost_year=s["ai"]["cost_year"], token_cost_year=s["ai"]["token_cost_year"],
+                        users=s["ai"]["users"]), units=s["units"], radar=BN.radar(b), feasibility=s["feasibility"], finance=s["finance"], params=s["params"],
+                span_hist=s["span_hist"], revenue=s["revenue"], scenario_hash=s["scenario_hash"], people=s["people"], attrition=s["attrition"])
+
+
+@app.get("/api/live/state")
+def live_state():
+    act = CH.active_version()
+    vs = CH.list_versions()
+    ings = CH.list_ingestions(15)
+    return _j(dict(active=act, baseline=vs[0], versions=vs, ingestions=ings, connectors=CH.connectors_status(), last_refresh=act["ts"],
+                   in_review=sum(i["status"] == "IN_REVIEW" for i in ings), synthetic=True))
+
+
+@app.post("/api/live/upload")
+async def live_upload(file: UploadFile = File(...), source: str = Form("manual upload"), x_role: str | None = Header(None)):
+    data = await file.read(CH.MAX_BYTES + 1)
+    try:
+        r = CH.ingest(file.filename or "upload", data, "manual", source, role=_role(x_role))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    return _j(r)
+
+
+@app.get("/api/live/ingestion/{iid}")
+def live_ingestion(iid: str):
+    try:
+        return _j(CH.get_ingestion(iid))
+    except KeyError:
+        raise HTTPException(404, "unknown ingestion")
+
+
+@app.post("/api/live/apply")
+def live_apply(req: ApplyReq, x_role: str | None = Header(None)):
+    direct = req.direct
+    if req.compound:
+        direct = CH.COMPOUND.get(req.compound)
+        if direct is None:
+            raise HTTPException(404, "unknown compound scenario")
+    r = CH.apply(req.ingestion, req.accept, req.approver or "facilitator", _role(x_role), req.reason, direct=direct, base_version=req.base_version, compound=req.compound)
+    if r["status"] == "APPLIED":
+        r["charts_before"] = _live_charts(_summary(CH.get_version(r["parent"])["overrides"]))
+        r["charts_after"] = _live_charts(_summary(r["overrides"]))
+    return _j(r)
+
+
+@app.get("/api/live/compare")
+def live_compare(a: str = "V0", b: str | None = None):
+    va, vb = CH.get_version(a), CH.get_version(b or CH.active_version()["id"])
+    sa, sb = _summary(va["overrides"]), _summary(vb["overrides"])
+    return _j(dict(a=va, b=vb, rows=CH.compare(sa, sb), charts_a=_live_charts(sa), charts_b=_live_charts(sb)))
+
+
+@app.post("/api/live/activate/{vid}")
+def live_activate(vid: str, x_role: str | None = Header(None)):
+    _need(_role(x_role), "approve:scenario")
+    try:
+        return _j(CH.set_active(vid))
+    except KeyError:
+        raise HTTPException(404, "unknown version")
+
+
+@app.get("/api/live/params")
+def live_params():
+    return _j(dict(params=CH.catalogue(), compound=CH.COMPOUND))
+
+
+@app.get("/api/live/library")
+def live_library():
+    return _j(dict(folders=CH.library(), label="SharePoint-style library - DEMO SIMULATION with synthetic documents"))
+
+
+@app.get("/api/live/fixture/{name}")
+def live_fixture(name: str):
+    CH.ensure_fixtures()
+    if name not in CH.DOCS:
+        raise HTTPException(404, "unknown fixture")
+    return FileResponse(CH.FIX / name, filename=name)
+
+
+@app.post("/api/live/connector/{connector}")
+async def live_connector(connector: str, request: Request, x_role: str | None = Header(None)):
+    body = await request.json() if (await request.body()) else {}
+    try:
+        return _j(CH.connector_event(connector, body.get("path"), body.get("event_id"), role=_role(x_role)))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except KeyError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/live/sync")
+def live_sync(x_role: str | None = Header(None)):
+    return _j(CH.scheduled_sync(_role(x_role)))
+
+
+@app.get("/api/live/history")
+def live_history():
+    return _j(CH.sync_history())
+
+
 # ----------------------------------------------------------------------------- evidence
 @lru_cache(maxsize=1)
 def _usage():
