@@ -124,6 +124,11 @@ ASSUMPTIONS = [
        "Role-based selection; protected characteristics are never inputs (used only to screen outcomes).", "Low", False, "people"),
     _a("A-REV", "Revenue growth scenario (annual, by segment), for scenario charts only", dict(CBL=0.04, CB=0.03, CIB=0.06, WIM=0.08), "Assumed",
        "Roughly in line with 9M 2026 YoY revenue growth (F08); NOT used in the realised-savings bridge.", "Low", True, "finance"),
+    _a("A-TRAIN-CAP", "Reskilling capacity (learners starting per month)", 400, "Assumed", "Internal academy capacity; no public source. Stress-test lever.", "Med", True, "people", "per month", 50, 2000),
+    _a("A-RET-01", "Retention award per kept top-rated manager, and its effect", 0, "Assumed",
+       "Each $20k award halves the post-announcement attrition uplift (top_mult - 1). No public evidence; mitigation lever only.", "Med", True, "people", "USD", 0, 60000),
+    _a("A-DELAY", "Implementation delay to design/legal/approval (weeks); AI delay (months); token and severance multipliers", dict(implementation_delay_weeks=0, ai_delay_months=0, token_price_multiplier=1.0, severance_multiplier=1.0),
+       "Assumed", "Stress-test levers, default to the base plan (no delay, prices as in A-AI-04 and A-FIN-03).", "Med", True, "mandate"),
 ]
 
 _BY_ID = {a["id"]: a for a in ASSUMPTIONS}
@@ -178,6 +183,12 @@ def default_params() -> dict:
         "ai_platform_per_seat_month": 30.0,
         "seed": 2027,
         "implementation_delay_weeks": 0,
+        "ai_delay_months": 0,
+        "token_price_multiplier": 1.0,
+        "severance_multiplier": 1.0,
+        "training_capacity_per_month": 400,   # A-TRAIN-CAP (Assumed): reskilling seats per month
+        "retention_budget_per_top_manager": 0,
+        "ai_implementation_investment": 0,   # A-AI-INV (Assumed): extra one-time AI implementation spend, USD,  # retention awards for top-rated kept managers (mitigation lever)
     }
 
 

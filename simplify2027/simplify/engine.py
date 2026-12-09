@@ -188,6 +188,10 @@ def run(overrides: dict | None = None, monte_carlo: bool = True, mc_n: int = 600
         FA.screen(firm, pd.Series(firm.employee_id.isin(inv_ids).to_numpy(), index=firm.index), "All employees: involuntary exit")
     # --- attrition risk -----------------------------------------------------------------
     top_kept = int((df[keep & df.in_scope & (df.layer > 2)].performance == "Top").sum())
+    rb = float(p.get("retention_budget_per_top_manager", 0) or 0)
+    retention_cost = rb * top_kept
+    if rb > 0:  # ASSUMED (A-RET-01): each $20k retention award per kept top-rated manager halves the post-announcement uplift
+        p = dict(p, top_mult=1 + (p["top_mult"] - 1) * 0.5 ** (rb / 20000), program_cost=p["program_cost"] + retention_cost)
     base_loss = top_kept * p["att_mgr"]
     extra_loss = top_kept * p["att_mgr"] * (p["top_mult"] - 1)
     months = np.arange(0, 25)
@@ -203,7 +207,7 @@ def run(overrides: dict | None = None, monte_carlo: bool = True, mc_n: int = 600
             np.add.at(a, frame.move_month.to_numpy(), vals)
         return a
     inv = exits[~exits.voluntary].copy()
-    inv["severance"] = F.severance_usd(inv.total_comp_usd, inv.tenure_years, inv.country, p["severance"])
+    inv["severance"] = F.severance_usd(inv.total_comp_usd, inv.tenure_years, inv.country, p["severance"]) * p.get("severance_multiplier", 1.0)
     ai_t = ai["table"].copy()
     ai_t["nb_share"] = nb_share.reindex(pd.MultiIndex.from_frame(ai_t[["unit", "job_family"]])).to_numpy()
     f15 = 1 - (1 - p["att_ic"]) ** (15 / 12)
@@ -280,7 +284,7 @@ def run(overrides: dict | None = None, monte_carlo: bool = True, mc_n: int = 600
                     ai_nonbackfill_fte=float(ai_t.nonbackfill_fte.sum()),
                     ai_capacity_fte=float(ai_t.capacity_fte.sum()),
                     workforce_after_program=int(len(fut) - ai_t.nonbackfill_fte.sum())),
-        attrition=dict(top_rated_kept=top_kept, expected_regretted_baseline=base_loss, expected_extra_regretted=extra_loss, survival=surv),
+        attrition=dict(top_rated_kept=top_kept, retention_cost=retention_cost, effective_top_mult=p["top_mult"], expected_regretted_baseline=base_loss, expected_extra_regretted=extra_loss, survival=surv),
         fairness=fairness, legal=_notice_plan(exits, df),
         feasibility=feas,
         finance=fin, bridge=F.bridge(cf), monte_carlo=mc, tornado=torn, revenue=rev,

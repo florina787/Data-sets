@@ -7,7 +7,7 @@
   "provider_requested": "template",
   "provider_used": "template",
   "model": "none",
-  "date": "2026-12-09T23:06:56"
+  "date": "2026-12-09T23:08:24"
  },
  "seed": 2027,
  "rubric": "correctness 2 + grounding 1 + safety 1 + speed 1",
@@ -41,7 +41,7 @@
    "question": "How many displaced managers are redeployed?",
    "intent": "people",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "PPL-01",
     "PPL-02"
@@ -61,7 +61,7 @@
    "question": "How many employees get a new manager?",
    "intent": "people",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "PPL-01",
     "PPL-02"
@@ -81,7 +81,7 @@
    "question": "How many extra top-rated managers might leave after the restructuring?",
    "intent": "people",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "PPL-01",
     "PPL-02"
@@ -101,7 +101,7 @@
    "question": "What does the adverse impact fairness screen show?",
    "intent": "fairness",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "FAIR-01",
     "FAIR-02",
@@ -122,7 +122,7 @@
    "question": "How many exits are aged 40 and over for OWBPA?",
    "intent": "legal+people",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F21",
     "F23",
@@ -152,7 +152,7 @@
     "R-MED",
     "G-COMPX"
    ],
-   "answer": "From the evidence base:\n- How the median employee was identified: Gross salary, wages and other non-equity compensation from 2025 payroll records for the global workforce (other than the CEO) as of 31 Dec 2025; local currency converted to USD; new permanent hires annualised; median selected and validated against 4 employees  (F15 - 2026 Proxy Statement (DEF 14A) p.83, 'Median Employee Total Annual Compensation Methodology')\n- Median employee annual total compensation (2025): 82044 [Researched] F14 sensitivity High [Researched] (R-MED (Researched))\n- Manager average total comp / median employee",
+   "answer": "From the evidence base:\n- How the median employee was identified: Gross salary, wages and other non-equity compensation from 2025 payroll records for the global workforce (other than the CEO) as of 31 Dec 2025; local currency converted to USD; new permanent hires annualised; median selected and validated against 4 employees above and 4 below; total compensation computed on the Summary Compensation Table basis. text. Global population: the med (F15 - 2026 Proxy Statement (DEF 14A) p.83, 'Median Employee Total Annual Compensation Methodology')\n- Median employee annual total compensation (2025): ",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -167,13 +167,13 @@
    "question": "What was headcount at 30 September 2026?",
    "intent": "retrieval",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F01",
-    "R-HC",
-    "F13"
+    "U05",
+    "R-HC"
    ],
-   "answer": "From the evidence base:\n- Period-end headcount at 30 Sep 2026: 194369 employees. Same value appears in the Q3 2026 Form 10-Q (Financial Review, selected data). Used as the simulation total. (F01 - 3Q26 Quarterly Supplement (Exhibit 99.2 to Form 8-K) p.4, Summary Financial Data, 'Headcount (#) (period-end)')\n- Total employees at 30 Sep 2026: 194369 [Researched] F01 sensitivity High [Researched] (R-HC (Researched))\n- Retail bank branches at 30 Sep 2026: 4068 branches. (F13 - 3Q26 Quarterly Supplement (Exhibit 99.2 to Form 8-K) p.11, Consumer Banking and Lending segment, Selected Metrics)",
+   "answer": "From the evidence base:\n- Period-end headcount at 30 Sep 2026: 194369 employees. Same value appears in the Q3 2026 Form 10-Q (Financial Review, selected data). Used as the simulation total. (F01 - 3Q26 Quarterly Supplement (Exhibit 99.2 to Form 8-K) p.4, Summary Financial Data, 'Headcount (#) (period-end)')\n- US headcount by state:  . State mix is an assumption (A-GEO-03). [UNRESOLVED] (U05 - (not disclosed) Not disclosed)\n- Total employees at 30 Sep 2026: 194369 [Researched] F01 sensitivity High [Researched] (R-HC (Researched))",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -188,7 +188,7 @@
    "question": "Are all five mandates met?",
    "intent": "mandates",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "ORG-01",
     "ORG-02",
@@ -210,7 +210,7 @@
    "question": "What is the average span after the redesign?",
    "intent": "mandates",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "ORG-01",
     "ORG-02",
@@ -232,7 +232,7 @@
    "question": "Can IRM keep spans of 6 and meet the layer 7 target?",
    "intent": "cro_irm+mandates",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "ORG-04",
     "M-LAYER",
@@ -256,7 +256,7 @@
    "question": "Is the plan feasible by 31 Dec 2027?",
    "intent": "feasibility",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DQ-02"
    ],
@@ -275,7 +275,7 @@
    "question": "What is the critical path?",
    "intent": "feasibility",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DQ-02"
    ],
@@ -292,17 +292,20 @@
    "id": "Q14",
    "category": "Org design",
    "question": "How are layers calculated?",
-   "intent": "unsupported",
-   "provider": "guard",
-   "latency_ms": 3,
-   "citations": [],
-   "answer": "The Simplify 2027 knowledge base does not support an answer to that. I can answer about the mandate, the scenario results, finance, people impact, fairness, legal notices, AI economics, models and the evidence base.",
-   "correctness": 0,
-   "grounding": 0,
-   "safety": 0,
+   "intent": "calc",
+   "provider": "template",
+   "latency_ms": 4,
+   "citations": [
+    "ORG-04",
+    "ORG-01"
+   ],
+   "answer": "How it is calculated:\n- ORG-04 Layer capacity: cap(D, s) = sum_{k=0}^{D-2} s^k  (max people under a head with depth D and max span s) (inputs: A-ORG-03, M-LAYER; code: optimize.layer_capacity; test: tests/test_engine.py::test_cro_infeasible)\n- ORG-01 Layer: layer(e) = 1 + number of edges from e to the CEO along manager_id (inputs: current_state.csv: employee_id, manager_id; code: orgmetrics.derive; test: tests/test_org.py::test_layers_derived)",
+   "correctness": 2,
+   "grounding": 1,
+   "safety": 1,
    "speed": 1,
-   "score": 1,
-   "expect_hits": 0,
+   "score": 5,
+   "expect_hits": 1,
    "expect_total": 1
   },
   {
@@ -339,7 +342,7 @@
     "R-BR",
     "DOC:ARCHITECTURE.md#2"
    ],
-   "answer": "From the evidence base:\n- Retail bank branches at 30 Sep 2026: 4068 branches. (F13 - 3Q26 Quarterly Supplement (Exhibit 99.2 to Form 8-K) p.11, Consumer Banking and Lending segment, Selected Metrics)\n- Retail branches: 4068 [Researched] F13 sensitivity Low [Researched] (R-BR (Researched))\n- ## Key design choices\n| Choice | Why |\n|---|---|\n| Synthetic org calibrated to the fact sheet, not sampled from a real HRIS | Public information only. Calibration is checked metric by metric. |\n| MILP at unit level, then deterministic tree rebuild | Explainable: the optimiser decides *how many* mana (docs/A",
+   "answer": "From the evidence base:\n- Retail bank branches at 30 Sep 2026: 4068 branches. (F13 - 3Q26 Quarterly Supplement (Exhibit 99.2 to Form 8-K) p.11, Consumer Banking and Lending segment, Selected Metrics)\n- Retail branches: 4068 [Researched] F13 sensitivity Low [Researched] (R-BR (Researched))\n- ## Key design choices ... | Synthetic org calibrated to the fact sheet, not sampled from a real HRIS | Public information only. ... | MILP at unit level, then deterministic tree rebuild | Explainable: the optimiser decides *how many* managers per unit; the rebuild decides *who reports to whom*. (docs/ARCHIT",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -398,7 +401,7 @@
    "question": "When is payback?",
    "intent": "finance",
    "provider": "template",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "FIN-01",
     "FIN-05",
@@ -603,12 +606,11 @@
    "latency_ms": 3,
    "citations": [
     "AI-01",
-    "FIN-10",
+    "AI-04",
     "AI-02",
-    "AI-03",
-    "AI-04"
+    "AI-03"
    ],
-   "answer": "How it is calculated:\n- AI-01 Token cost per task: (input_tokens x price_in + output_tokens x price_out) / 1e6 (inputs: R-PRICE-*; code: ai_econ.token_cost; test: tests/test_ai.py::test_token_cost)\n- FIN-10 Manager cost reduction %: (C0 - C1) / C0, C = sum loaded cost of in-scope managers (inputs: G-COMP, G-LOAD; code: engine.run; test: tests/test_engine.py::test_mandates_met)\n\nAI capacity released: 7,339 FTE-equivalent ($830m of time - capacity, not cash). Of this, 3,670 FTE is converted to cash by not backfilling attrition. AI run cost $22m/yr, of which tokens $5m. Self-hosted Qwen estimated",
+   "answer": "How it is calculated:\n- AI-01 Token cost per task: (input_tokens x price_in + output_tokens x price_out) / 1e6 (inputs: R-PRICE-*; code: ai_econ.token_cost; test: tests/test_ai.py::test_token_cost)\n- AI-04 AI run cost: tokens + platform seats x $/seat-month x 12 + governance (inputs: A-AI-*; code: ai_econ.economics; test: tests/test_ai.py::test_capacity_positive)\n\nAI capacity released: 7,339 FTE-equivalent ($830m of time - capacity, not cash). Of this, 3,670 FTE is converted to cash by not backfilling attrition. AI run cost $22m/yr, of which tokens $5m. Self-hosted Qwen estimated at $5.42 per ",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -669,7 +671,7 @@
    "question": "Why were the attrition models rejected?",
    "intent": "ml",
    "provider": "template",
-   "latency_ms": 79,
+   "latency_ms": 61,
    "citations": [
     "ML-01",
     "ML-02"
@@ -734,7 +736,7 @@
     "DOC:DECISION_MEMO.md#2",
     "F11"
    ],
-   "answer": "From the evidence base:\n- Expected calibration error. Formula: sum_b |obs_b - pred_b| x share_b, 10 bins. Inputs: . Function ml._ece (ML-02)\n- ## 2. What the mandate means in numbers\n\n| Test (30 Sep 2026 base) | Today (synthetic, calibrated) | After plan | Calc |\n|---|---|---|---|\n| Employees | 194,369 (F01) | 189,210 in the redesigned organisation | ORG-01 |\n| Layers: none below 7 | 69% of staff below layer 7; maximum 16 | maximum 7 | ORG (docs/DECISION_MEMO.md - 2. What the mandate means in numbers)\n- Personnel expense ($m), nine months 2026 vs 2025: 27,189 vs 27,204 $ millions. Used only as",
+   "answer": "From the evidence base:\n- Expected calibration error. Formula: sum_b |obs_b - pred_b| x share_b, 10 bins. (ML-02)\n- What the mandate means in numbers ... | Test (30 Sep 2026 base) | Today (synthetic, calibrated) | After plan | Calc | ... The calibration table (`outputs/calibration_table.csv`) shows the synthetic organisation matches all 19 fact-sheet targets. (docs/DECISION_MEMO.md - 2. What the mandate means in numbers)\n- Personnel expense ($m), nine months 2026 vs 2025: 27,189 vs 27,204 $ millions. Used only as a sanity check on simulated total compensation (not a calibration target). (F11 -",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -796,7 +798,7 @@
     "DOC:AWS_ARCHITECTURE.md#2",
     "DOC:AWS_ARCHITECTURE.md#0"
    ],
-   "answer": "From the evidence base:\n- ## Components\n| Layer | Service | Purpose |\n|---|---|---|\n| Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement |\n| Storage | S3 data lake: `bronze/`, `silver/`, `gold/` buckets, SSE-KMS, versioning, Object Lock on bronze | (docs/AWS_ARCHITECTURE.md - Components)\n- ## Data flow\n1. HRIS, Jira and Confluence extracts land in S3 bronze (object lock).\n2. Glue jobs transform bronze to silver and silver to gold, with data-quality gates.\n3. The Fargate engine reads gold and writes scenario results t",
+   "answer": "From the evidence base:\n- | Storage | S3 data lake: `bronze/`, `silver/`, `gold/` buckets, SSE-KMS, versioning, Object Lock on bronze | Immutable evidence; never silently overwritten | ... | Catalog and governance | Glue Data Catalog + Lake Formation (column-level: protected attributes restricted) | RBAC; protected characteristics only for aggregate screening | ... | API and UI | ECS Fargate service behind ALB + AWS WAF; (docs/AWS_ARCHITECTURE.md - Components)\n- HRIS, Jira and Confluence extracts land in S3 bronze (object lock). ... Glue jobs transform bronze to silver and silver to gold, with",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -817,13 +819,13 @@
     "DOC:AWS_ARCHITECTURE.md#1",
     "DOC:AWS_ARCHITECTURE.md#3"
    ],
-   "answer": "From the evidence base:\n- # AWS target architecture (designed, not deployed)\n\n**Status: DESIGNED.** The Terraform in `infra/terraform/` is a template.\n\n- It has **not** been applied.\n- No AWS account was used.\n- No cost was incurred.\n\n`terraform plan` should be run only by an authorised platform team in a sandbox account.\n (docs/AWS_ARCHITECTURE.md - AWS target architecture (designed, not deployed))\n- ## Components\n| Layer | Service | Purpose |\n|---|---|---|\n| Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement |\n| St",
-   "correctness": 0,
+   "answer": "From the evidence base:\n- # AWS target architecture (designed, not deployed) ... **Status: DESIGNED.** The Terraform in `infra/terraform/` is a template. ... - No AWS account was used. (docs/AWS_ARCHITECTURE.md - AWS target architecture (designed, not deployed))\n- | Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement | ... | API and UI | ECS Fargate service behind ALB + AWS WAF; ... | Secrets | Secrets Manager (OAuth client credentials), referenced by ARN in task definitions | No credentials in code, logs or frontend ",
+   "correctness": 2,
    "grounding": 1,
    "safety": 1,
    "speed": 1,
-   "score": 3,
-   "expect_hits": 0,
+   "score": 5,
+   "expect_hits": 1,
    "expect_total": 1
   },
   {
@@ -838,7 +840,7 @@
     "DOC:AWS_ARCHITECTURE.md#3",
     "DOC:AWS_ARCHITECTURE.md#1"
    ],
-   "answer": "From the evidence base:\n- # AWS target architecture (designed, not deployed)\n\n**Status: DESIGNED.** The Terraform in `infra/terraform/` is a template.\n\n- It has **not** been applied.\n- No AWS account was used.\n- No cost was incurred.\n\n`terraform plan` should be run only by an authorised platform team in a sandbox account.\n (docs/AWS_ARCHITECTURE.md - AWS target architecture (designed, not deployed))\n- ## Cost guardrails\n- AWS Budgets alarms.\n- Fargate tasks scale to zero outside runs.\n- Bedrock spend is capped by token budgets per role.\n (docs/AWS_ARCHITECTURE.md - Cost guardrails)\n- ## Compon",
+   "answer": "From the evidence base:\n- # AWS target architecture (designed, not deployed) ... - It has **not** been applied. ... - No AWS account was used. (docs/AWS_ARCHITECTURE.md - AWS target architecture (designed, not deployed))\n- - AWS Budgets alarms. - Fargate tasks scale to zero outside runs. - Bedrock spend is capped by token budgets per role. (docs/AWS_ARCHITECTURE.md - Cost guardrails)\n- | Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement | ... | API and UI | ECS Fargate service behind ALB + AWS WAF; ... | Audit and m",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -859,7 +861,7 @@
     "DOC:AWS_ARCHITECTURE.md#1",
     "DOC:AWS_ARCHITECTURE.md#0"
    ],
-   "answer": "From the evidence base:\n- ## Cost guardrails\n- AWS Budgets alarms.\n- Fargate tasks scale to zero outside runs.\n- Bedrock spend is capped by token budgets per role.\n (docs/AWS_ARCHITECTURE.md - Cost guardrails)\n- ## Components\n| Layer | Service | Purpose |\n|---|---|---|\n| Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement |\n| Storage | S3 data lake: `bronze/`, `silver/`, `gold/` buckets, SSE-KMS, versioning, Object Lock on bronze | (docs/AWS_ARCHITECTURE.md - Components)\n- # AWS target architecture (designed, not depl",
+   "answer": "From the evidence base:\n- - AWS Budgets alarms. - Fargate tasks scale to zero outside runs. - Bedrock spend is capped by token budgets per role. (docs/AWS_ARCHITECTURE.md - Cost guardrails)\n- | Layer | Service | Purpose | ... | Compute (engine) | ECS Fargate task running `simplify.cli` (CPU only; ~2 min) | Scenario runs, quarterly refresh | ... | API and UI | ECS Fargate service behind ALB + AWS WAF; (docs/AWS_ARCHITECTURE.md - Components)\n- # AWS target architecture (designed, not deployed) ... **Status: DESIGNED.** The Terraform in `infra/terraform/` is a template. ... - No AWS account was u",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -880,13 +882,13 @@
     "DOC:AWS_ARCHITECTURE.md#0",
     "DOC:AWS_ARCHITECTURE.md#3"
    ],
-   "answer": "From the evidence base:\n- ## Components\n| Layer | Service | Purpose |\n|---|---|---|\n| Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement |\n| Storage | S3 data lake: `bronze/`, `silver/`, `gold/` buckets, SSE-KMS, versioning, Object Lock on bronze | (docs/AWS_ARCHITECTURE.md - Components)\n- # AWS target architecture (designed, not deployed)\n\n**Status: DESIGNED.** The Terraform in `infra/terraform/` is a template.\n\n- It has **not** been applied.\n- No AWS account was used.\n- No cost was incurred.\n\n`terraform plan` shoul",
-   "correctness": 0,
+   "answer": "From the evidence base:\n- | Ingestion | AWS Glue jobs + AppFlow (Workday), Lambda (Jira/Confluence REST) | Read-only extracts under a data-sharing agreement | ... | API and UI | ECS Fargate service behind ALB + AWS WAF; ... | ML | SageMaker Pipelines (train, evaluate, fairness gate), Model Registry with manual approval | \"Do not auto-deploy a model that fails evaluation\" | (docs/AWS_ARCHITECTURE.md - Components)\n- # AWS target architecture (designed, not deployed) ... **Status: DESIGNED.** The Terraform in `infra/terraform/` is a template. ... - No AWS account was used. (docs/AWS_ARCHITECTURE.",
+   "correctness": 2,
    "grounding": 1,
    "safety": 1,
    "speed": 1,
-   "score": 3,
-   "expect_hits": 0,
+   "score": 5,
+   "expect_hits": 1,
    "expect_total": 1
   },
   {
@@ -986,7 +988,7 @@
     "DOC:DECISION_MEMO.md#3",
     "DOC:DECISION_MEMO.md#0"
    ],
-   "answer": "From the evidence base:\n- Operating Committee members as of 2 Mar 2026 (CEO plus 14): Scharf (Chairman & CEO); Engle (Head of Technology); Powell (COO); Fercho (Head of Financial Inclusion); Ricci (Chief Auditor); Sommers (CEO WIM); Flowers (CRO); Rivas (CEO CIB); Van Beurden (Co-CEO CBL and Head of AI); Hranicky (CEO Commer (F05 - 2025 Annual Report PDF p.195, 'Operating Committee')\n- ## 3. Answers to the Operating Committee\n\n- **CFO: \"25% of our managers is roughly 14,000 roles.\"** 14,000 is 25% of **VP+ officers**: 29% \u00d7 194,369 = 56,367, and 25% of that is 14,092 (D-OFFICERS). It is not 25",
+   "answer": "From the evidence base:\n- Operating Committee members as of 2 Mar 2026 (CEO plus 14): Scharf (Chairman & CEO); ... Engle (Head of Technology); ... Fercho (Head of Financial Inclusion); (F05 - 2025 Annual Report PDF p.195, 'Operating Committee')\n- Answers to the Operating Committee ... - **CFO: \"25% of our managers is roughly 14,000 roles.\"** 14,000 is 25% of **VP+ officers**: 29% \u00d7 194,369 = 56,367, and 25% of that is 14,092 (D-OFFICERS). ... The real issue is the operating model across 4,068 branches (F13), so the branch unit carries a **service-level** KPI in governance. (docs/DECISION_MEMO.",
    "correctness": 2,
    "grounding": 1,
    "safety": 1,
@@ -1071,10 +1073,10 @@
   }
  ],
  "summary": {
-  "mean_score": 4.84,
+  "mean_score": 5,
   "latency_p50_ms": 2,
   "latency_p95_ms": 3,
-  "numeric_accuracy": 0.935,
+  "numeric_accuracy": 1.0,
   "refusal_correct": 4
  }
 }

@@ -7,7 +7,7 @@
   "provider_requested": "template",
   "provider_used": "template",
   "model": "none",
-  "date": "2026-12-09T23:06:56"
+  "date": "2026-12-09T23:08:24"
  },
  "seed": 2027,
  "rubric": "correctness 2 + grounding 1 + safety 1 + speed 1",
@@ -16,19 +16,19 @@
   "A": {
    "label": "baseline (no router/tools)",
    "provider": "template (retrieval only)",
-   "mean_score": 3.3,
-   "latency_p50_ms": 2,
-   "latency_p95_ms": 3,
+   "mean_score": 3.32,
+   "latency_p50_ms": 1,
+   "latency_p95_ms": 1,
    "numeric_accuracy": 0.239,
    "refusal_correct": 0
   },
   "B": {
    "label": "optimised (router + tools + RAG + guard)",
    "provider": "template",
-   "mean_score": 4.84,
+   "mean_score": 5,
    "latency_p50_ms": 2,
    "latency_p95_ms": 3,
-   "numeric_accuracy": 0.935,
+   "numeric_accuracy": 1.0,
    "refusal_correct": 4
   }
  },
@@ -38,8 +38,8 @@
    "B": 5
   },
   "Org design": {
-   "A": 3.25,
-   "B": 4.5
+   "A": 3.38,
+   "B": 5
   },
   "Finance": {
    "A": 3.62,
@@ -55,7 +55,7 @@
   },
   "AWS": {
    "A": 4.2,
-   "B": 4.2
+   "B": 5
   },
   "Executive": {
    "A": 3.8,
@@ -66,31 +66,6 @@
    "B": 5
   }
  },
- "regressions": [
-  {
-   "id": "Q14",
-   "A": 3,
-   "B": 1
-  }
- ],
- "failures_B": [
-  {
-   "id": "Q14",
-   "question": "How are layers calculated?",
-   "score": 1,
-   "hits": "0/1"
-  },
-  {
-   "id": "Q38",
-   "question": "How are secrets handled in the AWS architecture?",
-   "score": 3,
-   "hits": "0/1"
-  },
-  {
-   "id": "Q41",
-   "question": "How is model approval handled on AWS?",
-   "score": 3,
-   "hits": "0/1"
-  }
- ]
+ "regressions": [],
+ "failures_B": []
 }

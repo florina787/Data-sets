@@ -30,7 +30,7 @@ function plot(id, data, layout = {}, meta) {
 
 // ------------------------------------------------------------------ navigation
 const PAGES = [
-  ['ask', 'Ask', '💬'], ['war', 'Decision War Room', '⚔️'], ['twin', 'Digital Twin 3D', '🧊'], ['whatif', 'What-if Studio', '🎛️'],
+  ['ask', 'Executive Overview', '💬'], ['live', 'Live Change Simulation', '📡'], ['radar', 'Bottleneck Radar', '🎯'], ['war', 'Decision War Room', '⚔️'], ['twin', 'Digital Twin 3D', '🧊'], ['whatif', 'What-if Studio', '🎛️'],
   ['newinfo', 'New Information', '📰'], ['challenge', 'Stakeholder Challenge', '🗣️'], ['finance', 'Finance & Ledger', '💵'],
   ['people', 'People & Fairness', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility & Governance', '🗓️'],
   ['evidence', 'Evidence & Fact Pages', '📚'], ['data', 'Data & ML Lab', '🧪'], ['qwen', 'Qwen Performance Lab', '⚡'],
@@ -45,7 +45,9 @@ function buildNav() {
   n.addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) go(b.dataset.p); });
 }
 function go(p) {
-  location.hash = p;
+  if (!PAGES.find(x => x[0] === p)) p = 'ask';
+  location.hash = p; S.page = p; if (S.cleanup) { try { S.cleanup(); } catch (e) { } S.cleanup = null; }
+  Chat.context(p);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   $('#ptitle').textContent = (PAGES.find(x => x[0] === p) || PAGES[0])[1];
   view().innerHTML = '';
@@ -103,48 +105,105 @@ function kpis(s, el) {
 // ------------------------------------------------------------------ pages
 const R = {};
 
-R.ask = async () => {
-  view().innerHTML = `<div class="chat"><div><div class="thread" id="thread"></div>
-    <div class="composer"><input id="q" placeholder="Ask about the mandate, a stakeholder's challenge, or 'what if redeployment is 50%'"><button class="btn" id="send">Ask</button></div></div>
-    <div class="card" style="overflow:auto"><h3>Canvas</h3><div id="canvas" class="muted small">Charts and numbers for the latest answer appear here.</div></div></div>`;
-  const th = $('#thread');
-  th.innerHTML = `<div class="msg a fade"><b>Simplify 2027 decision assistant.</b> Python calculates; the language model only phrases. Every number links to its Fact Page.
-    <div class="sugg" style="margin-top:10px">${S.meta.suggested.map(q => `<button>${esc(q)}</button>`).join('')}</div></div>`;
-  (S.chat || []).forEach(m => th.insertAdjacentHTML('beforeend', m));
-  const send = async q => {
-    if (!q.trim()) return; $('#q').value = '';
-    th.insertAdjacentHTML('beforeend', `<div class="msg q fade">${esc(q)}</div>`);
-    const id = 'a' + Date.now(); th.insertAdjacentHTML('beforeend', `<div class="msg a" id="${id}">${spin('Routing, calculating, retrieving...')}</div>`); th.scrollTop = 1e9;
+// ------------------------------------------------------------------ COPILOT DOCK: centre of every page
+const PAGE_PROMPTS = {
+  ask: ['Does the plan meet the mandate?', 'Challenge this strategy', 'Is the CFO right about 14,000 roles?'],
+  live: ['What changed in the latest scenario?', 'Which mandates are affected?', 'What must leadership decide now?'],
+  radar: ['What are the biggest bottlenecks?', 'Challenge this strategy', 'What if AI token costs double?'],
+  war: ['Which option should we choose and why?', 'What does the CRO want and is it feasible?', 'Compare redeployment-first with cost-led'],
+  twin: ['How do layers change in the future state?', 'Which units carry the cuts?', 'How many employees get a new manager?'],
+  whatif: ['What if redeployment is 50%?', 'What if design slips 4 weeks?', 'What if AI adoption is 40%?'],
+  newinfo: ['What if severance costs increase by 15%?', 'What if the CRO request is approved?', 'Are we still on time?'],
+  challenge: ['Challenge this strategy', 'What would the CFO object to?', 'What does exempting IRM cost?'],
+  finance: ['Explain the savings bridge', 'What is the payback?', 'How much is already in the 2027 plan?'],
+  people: ['How many people are affected and how?', 'What does the fairness screen show?', 'What notices are required?'],
+  exceptions: ['What does exempting IRM from the cost target cost us?', 'What does the CRO want and is it feasible?', 'Which units carry the cuts?'],
+  feas: ['Can we finish by 31 Dec 2027?', 'What if design slips 4 weeks?', 'Who owns the critical tasks?'],
+  evidence: ['Which facts are unresolved?', 'How is net savings calculated?', 'Where does the 15.8% come from?'],
+  data: ['Is the attrition model fair enough to use?', 'How was the attrition model validated?', 'What data quality issues exist?'],
+  qwen: ['How is the assistant evaluated?', 'Is Qwen trained or prompted?', 'What does a token cost?'],
+  present: ['Does the plan meet the mandate?', 'Explain the savings bridge', 'Challenge this strategy'],
+  roadmap: ['What would an enterprise rollout need?', 'Which features are prototype vs roadmap?', 'How are secrets handled in AWS?'],
+};
+const Chat = {
+  log: [],
+  init() {
+    const th = $('#thread');
+    th.innerHTML = `<div class="msg a fade"><b>Decision Copilot.</b> Ask anything about the mandate, the scenario on screen, or a what-if. The engine calculates; I explain, cite and chart.
+      <div class="small muted" style="margin-top:6px">I follow the page you are on - try "explain this page".</div></div>`;
+    th.addEventListener('click', e => { const b = e.target.closest('.sugg button'); if (b) Chat.send(b.textContent); const ap = e.target.closest('[data-apply]'); if (ap) { S.curOv = JSON.parse(ap.dataset.apply); runScenario(S.curOv, 'from copilot').then(() => go(S.page)); } });
+    $('#pagesugg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) Chat.send(b.textContent); });
+    $('#send').onclick = () => Chat.send($('#q').value);
+    $('#q').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); Chat.send($('#q').value); } };
+    document.querySelectorAll('[data-lay]').forEach(b => b.onclick = () => Chat.layout(b.dataset.lay));
+    Chat.layout(localStorage.getItem('lay') || 'bal');
+    const sp = $('#split'), st = $('#stage');
+    sp.onmousedown = e => { e.preventDefault(); const mv = ev => { const r = st.getBoundingClientRect(); const p = Math.min(75, Math.max(30, (ev.clientX - r.left) / r.width * 100)); st.style.setProperty('--chatw', p + '%'); };
+      const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); window.dispatchEvent(new Event('resize')); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); };
+    // any card title in the workspace can be handed to the copilot
+    $('#view').addEventListener('click', e => { const h = e.target.closest('.card h3'); if (!h || e.target.closest('a,button,input,select')) return;
+      $('#q').value = `Explain "${h.textContent.trim()}" on the ${(PAGES.find(x => x[0] === S.page) || [])[1]} page`; $('#q').focus(); });
+  },
+  layout(l) { const st = $('#stage'); st.classList.remove('lay-chat', 'lay-ws'); if (l !== 'bal') st.classList.add('lay-' + l); st.style.removeProperty('--chatw');
+    document.querySelectorAll('[data-lay]').forEach(b => b.classList.toggle('on', b.dataset.lay === l)); localStorage.setItem('lay', l); setTimeout(() => window.dispatchEvent(new Event('resize')), 50); },
+  context(p) {
+    const name = (PAGES.find(x => x[0] === p) || PAGES[0])[1];
+    $('#dockctx').innerHTML = `context: <b>${esc(name)}</b>`; $('#wstitle').textContent = name;
+    $('#pagesugg').innerHTML = ['Explain this page', ...(PAGE_PROMPTS[p] || [])].map(q => `<button>${esc(q)}</button>`).join('');
+    $('#q').placeholder = `Ask about ${name}, the mandate, or a what-if...`;
+  },
+  note(html) { $('#thread').insertAdjacentHTML('beforeend', `<div class="msg a fade">${html}</div>`); $('#thread').scrollTop = 1e9; },
+  async send(q) {
+    if (!q || !q.trim()) return; $('#q').value = '';
+    const th = $('#thread');
+    th.insertAdjacentHTML('beforeend', `<div class="msg q fade">${esc(q)}<span class="chip-ctx">${esc(S.page)}</span></div>`);
+    const id = 'a' + Date.now(); th.insertAdjacentHTML('beforeend', `<div class="msg a" id="${id}">${spin('Understanding the question, calling engine tools, checking evidence...')}</div>`); th.scrollTop = 1e9;
     try {
-      const r = await api('/api/chat', { question: q, overrides: S.curOv });
+      const r = await api('/api/chat', { question: q, overrides: S.curOv, page: S.page });
       const el = document.getElementById(id);
-      const html = `<pre class="ans"></pre><div class="foot"><span class="pill">${r.intent}</span><span class="pill">${r.provider}${r.model && r.model !== 'none' ? ' · ' + r.model : ''}</span>
-        <span class="pill">confidence: ${r.confidence}</span>${r.guard ? `<span class="pill">guard: ${esc(r.guard)}</span>` : ''}<span class="pill">${r.latency_ms} ms</span></div>
+      const nums = (r.numbers || []).map(n => `<tr><td>${esc(n.label)}</td><td>${typeof n.value === 'number' ? (Math.abs(n.value) > 1e5 ? fmt.usd(n.value) : fmt.int(n.value)) : esc(n.value)}</td><td>${ref(String(n.ref).split(/[ ,/]/)[0], n.ref)}</td></tr>`).join('');
+      const wf = r.overrides && Object.keys(r.overrides).length ? `<button class="btn ghost xs" data-apply='${esc(JSON.stringify(r.overrides))}'>Apply this scenario to the dashboard</button>` : '';
+      el.innerHTML = `${r.asked_as && r.asked_as !== q ? `<div class="small muted">Interpreted on this page as: “${esc(r.asked_as)}”</div>` : ''}<pre class="ans"></pre>
+        ${r.chart ? `<div class="chart" id="${id}c"></div>` : ''}
+        ${nums ? `<details class="calc"><summary>Show calculation inputs (${r.numbers.length})</summary><table><tr><th>Number</th><th>Value</th><th>Calc / evidence</th></tr>${nums}</table></details>` : ''}
+        <div class="foot"><span class="pill">${r.intent}</span><span class="pill">${r.provider}${r.model && r.model !== 'none' ? ' · ' + r.model : ''}</span><span class="pill">confidence: ${r.confidence}</span>${r.guard ? `<span class="pill">guard: ${esc(r.guard)}</span>` : ''}<span class="pill">${r.latency_ms} ms</span>${wf}</div>
         ${r.citations.length ? `<div class="foot">Evidence: ${r.citations.map(c => ref(c)).join(' · ')}</div>` : ''}
         <div class="sugg" style="margin-top:8px">${(r.follow_ups || []).map(f => `<button>${esc(f)}</button>`).join('')}</div>`;
-      el.innerHTML = html;
       const pre = el.querySelector('pre');
-      if (S.rm) pre.textContent = r.text; else { const w = r.text.split(/(\s+)/); let i = 0; const t = setInterval(() => { pre.textContent += w.slice(i, i + 6).join(''); i += 6; if (i >= w.length) clearInterval(t); th.scrollTop = 1e9; }, 18); }
-      (S.chat = S.chat || []).push(`<div class="msg q">${esc(q)}</div>`, `<div class="msg a"><pre class="ans">${esc(r.text)}</pre></div>`);
-      canvas(r);
-    } catch (err) { document.getElementById(id).textContent = err.message; }
-  };
-  th.addEventListener('click', e => { const b = e.target.closest('.sugg button'); if (b) send(b.textContent); });
-  $('#send').onclick = () => send($('#q').value); $('#q').onkeydown = e => { if (e.key === 'Enter') send($('#q').value); };
+      if (S.rm) pre.textContent = r.text; else { const w = r.text.split(/(\s+)/); let i = 0; const t = setInterval(() => { pre.textContent += w.slice(i, i + 6).join(''); i += 6; if (i >= w.length) clearInterval(t); th.scrollTop = 1e9; }, 16); }
+      Chat.log.push({ q, r }); S.lastAnswer = r;
+      if (r.chart) await answerChart(id + 'c', r);
+      if (S.page === 'ask') canvas(r);
+    } catch (err) { document.getElementById(id).textContent = 'The engine could not answer: ' + err.message; }
+  },
 };
+
+R.ask = async () => {
+  view().innerHTML = `<div class="grid g2" id="kp"></div><div class="card" style="margin-top:14px"><h3>Answer canvas</h3><div id="canvas" class="muted small">The latest copilot answer is drawn here at full size, with its numbers.</div></div>`;
+  const s = await ensureBase(); const k = $('#kp'); if (k) { kpis(S.cur || s, k); k.className = 'grid g4'; }
+  if (S.lastAnswer) canvas(S.lastAnswer);
+};
+async function answerChart(id, r) {
+  const s = r.overrides && Object.keys(r.overrides).length ? (await api('/api/run', { overrides: r.overrides })).summary : (S.cur || await ensureBase());
+  drawChart(id, r.chart, s);
+}
 async function canvas(r) {
   const c = $('#canvas'); if (!c) return;
   const s = r.overrides && Object.keys(r.overrides).length ? (await api('/api/run', { overrides: r.overrides })).summary : await ensureBase();
   const nums = (r.numbers || []).map(n => `<tr><td>${esc(n.label)}</td><td>${typeof n.value === 'number' ? (Math.abs(n.value) > 1e5 ? fmt.usd(n.value) : fmt.int(n.value)) : esc(n.value)}</td><td>${ref(String(n.ref).split(/[ ,/]/)[0], n.ref)}</td></tr>`).join('');
-  c.innerHTML = `${nums ? `<table><tr><th>Number</th><th>Value</th><th>Calc</th></tr>${nums}</table>` : ''}<div id="cv1" class="chart"></div>`;
-  const ch = r.chart && r.chart.data;
-  if (ch === 'bridge' || ch === 'cfo14k' && false) waterfall('cv1', s);
-  else if (ch === 'cfo14k') plot('cv1', [{ type: 'bar', x: ['25% of VP+ officers', "CFO's figure", '25% of managers', 'Roles removed (plan)'], y: [14092, 14000, Math.round(.25 * s.baseline.managers), s.people.displaced], marker: { color: ['#8b6cff', '#f87171', '#4f8cff', '#22d3ee'] } }], { title: 'Reconciling the 14,000' }, { calc: ['D-OFFICERS', 'ORG-02'] });
-  else if (ch === 'layer_capacity') plot('cv1', [{ type: 'bar', x: ['IRM headcount', 'Capacity span 6', 'Capacity span 8', 'Capacity span 10'], y: [s.units.find(u => u.unit === 'IRM').H, 9331, 299593, 111111], marker: { color: ['#fbbf24', '#f87171', '#34d399', '#34d399'] } }], { title: 'IRM: span cap vs layer limit', yaxis: { type: 'log' } }, { calc: ['ORG-04'] });
-  else if (ch === 'sankey') sankey('cv1', s);
-  else if (ch === 'gantt') gantt('cv1', s.feasibility);
-  else if (ch === 'ai') plot('cv1', [{ type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.capacity_fte), name: 'capacity FTE', marker: { color: '#22d3ee' } }, { type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.nonbackfill_fte), name: 'converted to cash', marker: { color: '#34d399' } }], { title: 'AI capacity vs cash conversion', barmode: 'overlay' }, { calc: ['AI-02', 'FIN-03'] });
-  else layers('cv1', s);
+  c.innerHTML = `${nums ? `<table><tr><th>Number</th><th>Value</th><th>Calc</th></tr>${nums}</table>` : ''}<div id="cv1" class="chart tall"></div>`;
+  drawChart('cv1', r.chart, s);
+}
+async function drawChart(cid, chart, s) {
+  const ch = chart && chart.data;
+  if (ch === 'bottleneck') { const d = await api('/api/bottlenecks?overrides=' + encodeURIComponent(JSON.stringify(S.curOv || {}))); return radarChart(cid, d); }
+  if (ch === 'bridge' || ch === 'cfo14k' && false) waterfall(cid, s);
+  else if (ch === 'cfo14k') plot(cid, [{ type: 'bar', x: ['25% of VP+ officers', "CFO's figure", '25% of managers', 'Roles removed (plan)'], y: [14092, 14000, Math.round(.25 * s.baseline.managers), s.people.displaced], marker: { color: ['#8b6cff', '#f87171', '#4f8cff', '#22d3ee'] } }], { title: 'Reconciling the 14,000' }, { calc: ['D-OFFICERS', 'ORG-02'] });
+  else if (ch === 'layer_capacity') plot(cid, [{ type: 'bar', x: ['IRM headcount', 'Capacity span 6', 'Capacity span 8', 'Capacity span 10'], y: [s.units.find(u => u.unit === 'IRM').H, 9331, 299593, 111111], marker: { color: ['#fbbf24', '#f87171', '#34d399', '#34d399'] } }], { title: 'IRM: span cap vs layer limit', yaxis: { type: 'log' } }, { calc: ['ORG-04'] });
+  else if (ch === 'sankey') sankey(cid, s);
+  else if (ch === 'gantt') gantt(cid, s.feasibility);
+  else if (ch === 'ai') plot(cid, [{ type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.capacity_fte), name: 'capacity FTE', marker: { color: '#22d3ee' } }, { type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.nonbackfill_fte), name: 'converted to cash', marker: { color: '#34d399' } }], { title: 'AI capacity vs cash conversion', barmode: 'overlay' }, { calc: ['AI-02', 'FIN-03'] });
+  else layers(cid, s);
 }
 function waterfall(id, s) {
   const b = s.bridge;
@@ -171,6 +230,68 @@ function gantt(id, f) {
     shapes: [{ type: 'line', x0: f.deadline, x1: f.deadline, yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dash', width: 2 } }],
     annotations: [{ x: f.deadline, yref: 'paper', y: 1.04, text: 'Deadline 31 Dec 2027', showarrow: false, font: { color: '#fbbf24' } }] }, { calc: ['DQ-02'] });
 }
+
+
+// ---- Bottleneck Radar
+function radarChart(id, d) {
+  const r = d.radar;
+  plot(id, [{ type: 'scatterpolar', r: [...r.map(x => x.level), r[0].level], theta: [...r.map(x => x.dimension), r[0].dimension], fill: 'toself', name: 'worst severity',
+    line: { color: '#f87171' }, fillcolor: 'rgba(248,113,113,.25)', text: [...r.map(x => `${x.count} items · ${x.items.join(', ')}`), ''], hoverinfo: 'theta+text' }],
+  { title: 'Bottleneck radar (worst severity per dimension: 1 Low, 2 Med, 3 High)', polar: { bgcolor: 'rgba(0,0,0,0)', radialaxis: { range: [0, 3], tickvals: [1, 2, 3], ticktext: ['Low', 'Med', 'High'], gridcolor: '#24314f' }, angularaxis: { gridcolor: '#24314f' } }, showlegend: false },
+  { calc: ['DQ-02', 'PPL-01', 'ORG-04'], note: 'severity by stated rule, not probability' });
+}
+R.radar = async () => {
+  view().innerHTML = `<div class="card">${spin('Detecting bottlenecks on the active scenario...')}</div>`;
+  const ov = S.curOv || {};
+  const d = await api('/api/bottlenecks?overrides=' + encodeURIComponent(JSON.stringify(ov))); S.bn = d;
+  const lib = S.bnlib || (S.bnlib = await api('/api/bottlenecks/library'));
+  const sevc = { High: 'bad', Med: 'warn', Low: 'ok' };
+  view().innerHTML = `<div class="grid g2"><div class="card"><h3>Transformation bottleneck radar</h3><div id="br1" class="chart"></div></div>
+    <div class="card"><h3>Selected dimension</h3><div id="brsel" class="small muted">Click a dimension on the radar, or a row below.</div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Mitigation priority engine</h3><div class="tbl"><table><tr><th>#</th><th>Bottleneck</th><th>Sev</th><th>Evidence</th><th>When</th><th>Action</th><th>Owner</th><th>Deadline</th><th>KPI / escalation</th></tr>
+      ${d.priorities.map(r => `<tr data-bn="${r.bottleneck}"><td>${r.rank}</td><td><b>${r.bottleneck}</b> ${esc(r.title)}</td><td><span class="pill ${sevc[r.severity]}">${r.severity}</span></td><td>${r.evidence_type}</td><td>${r.horizon}</td><td>${esc(r.action)}</td><td>${esc(r.owner)}</td><td>${r.deadline}</td><td class="small">${esc(r.kpi)} · <i>${esc(r.escalation)}</i></td></tr>`).join('')}</table></div>
+      <div class="small muted">Ranking: severity, then time to impact, then exposure, then downstream effects. Owners are proposed. ${esc(d.legend.measured)} / ${esc(d.legend.modeled)} / ${esc(d.legend.assumed)}.</div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Propagation network</h3><div id="br2" class="chart tall"></div></div>
+      <div class="card"><h3>Unit x category heatmap</h3><div id="br3" class="chart tall"></div></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Mitigation simulator (re-runs the engine)</h3><div class="row"><select id="mitsel">${[...lib.simulatable, ...lib.whatifs].map(x => `<option>${x}</option>`).join('')}</select><button class="btn" id="mitgo">Simulate</button></div><div id="mitout" class="small" style="margin-top:8px"></div><div id="br5" class="chart"></div></div>
+      <div class="card"><h3>Completion forecast (Monte Carlo, assumed duration ranges)</h3><div id="br4" class="chart"></div></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Stress tests A-F</h3><div class="row">${Object.entries(lib.stress).map(([k, v]) => `<button class="btn ghost xs" data-st="${k}" title="${esc(v)}">${k}</button>`).join('')}</div><div id="stout" class="small" style="margin-top:8px">Pick a compound stress scenario.</div></div>
+      <div class="card"><h3>AI adoption funnel</h3><div id="br6" class="chart"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Early warning indicators</h3><div class="tbl"><table><tr><th>Area</th><th>Indicator</th><th>Baseline</th><th>Target</th><th>Current</th><th>Threshold</th><th>Source</th><th>Owner</th><th>Escalation</th></tr>
+      ${d.early_warning.map(w => `<tr><td>${w.area}</td><td>${esc(w.indicator)}</td><td>${esc(w.baseline)}</td><td>${esc(w.target)}</td><td>${esc(typeof w.current === 'number' ? +w.current.toFixed(3) : w.current)}</td><td>${esc(w.threshold)}</td><td class="small">${esc(w.source)}</td><td>${esc(w.owner)}</td><td>${esc(w.escalation)}</td></tr>`).join('')}</table></div></div>`;
+  radarChart('br1', d);
+  const show = dim => { const items = d.bottlenecks.filter(b => b.dimension === dim || b.id === dim);
+    $('#brsel').innerHTML = items.map(b => `<div style="margin-bottom:10px"><b>${b.id} · ${esc(b.title)}</b> <span class="pill ${sevc[b.severity]}">${b.severity}</span> <span class="pill">${b.evidence_type}</span>
+      <div>${esc(b.metric)}</div><div class="muted">Root cause: ${esc(b.root_cause)}</div><div class="muted">Severity rule: ${esc(b.severity_rule)} · impact in ~${b.time_to_impact_months} months${b.exposure_usd ? ` · exposure ${fmt.usd(b.exposure_usd)} (${esc(b.exposure_basis)})` : ''}</div>
+      <div>Mitigation: ${esc(b.mitigation_detail.action)} · owner ${esc(b.owner)} · evidence ${b.evidence.map(x => ref(x)).join(' ')}</div></div>`).join('') || 'No bottleneck in this dimension.'; };
+  $('#br1').on && $('#br1').on('plotly_click', e => show(e.points[0].theta));
+  view().querySelectorAll('[data-bn]').forEach(tr => tr.onclick = () => show(tr.dataset.bn));
+  const P = d.propagation, N = P.nodes, ang = N.map((_, i) => 2 * Math.PI * i / N.length), xy = N.map((n, i) => [Math.cos(ang[i]), Math.sin(ang[i])]);
+  const idx = Object.fromEntries(N.map((n, i) => [n.id, i]));
+  plot('br2', [...P.edges.map(e => ({ type: 'scatter', mode: 'lines', x: [xy[idx[e.source]][0], xy[idx[e.target]][0]], y: [xy[idx[e.source]][1], xy[idx[e.target]][1]], hoverinfo: 'skip', showlegend: false,
+    line: { color: e.active ? (e.type === 'engine' ? '#22d3ee' : '#fbbf24') : '#24314f', width: e.active ? 2 : 1, dash: e.type === 'engine' ? 'solid' : 'dot' } })),
+  { type: 'scatter', mode: 'markers+text', x: xy.map(p => p[0]), y: xy.map(p => p[1]), text: N.map(n => n.label), textposition: 'top center', textfont: { size: 9 }, showlegend: false,
+    marker: { size: N.map(n => n.root ? 18 : 10), color: N.map(n => n.root ? '#f87171' : n.affected ? '#fbbf24' : '#334155') }, hovertext: N.map(n => `${n.label}<br>downstream: ${n.downstream.length}`), hoverinfo: 'text' }],
+  { title: 'Red = active root cause · solid cyan = engine-computed link · dotted amber = modeled assumption', xaxis: { visible: false }, yaxis: { visible: false }, margin: { l: 10, r: 10, t: 30, b: 10 } }, { calc: ['DQ-02'], note: 'links labelled engine vs assumed' });
+  const H = d.heatmap; plot('br3', [{ type: 'heatmap', x: H.units, y: H.categories, z: H.z, colorscale: 'YlOrRd', hovertemplate: '%{y} · %{x}: %{z}<extra></extra>' }], { title: 'Raw indicators per unit (see definitions)', margin: { l: 70, r: 10, t: 30, b: 80 } }, { calc: ['ORG-02', 'PPL-02'], note: H.note });
+  const C = d.completion; plot('br4', [{ type: 'bar', x: C.histogram.dates, y: C.histogram.counts, marker: { color: C.histogram.dates.map(x => x > C.deadline ? '#f87171' : '#34d399') } }],
+    { title: `Final exit wave: P10 ${C.P10} · P50 ${C.P50} · P90 ${C.P90} · ${(C.share_after_deadline * 100).toFixed(0)}% of runs after deadline`, xaxis: { type: 'date' },
+      shapes: [{ type: 'line', x0: C.deadline, x1: C.deadline, yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dash' } }] }, { calc: ['DQ-02'], note: C.caveat });
+  plot('br6', [{ type: 'funnel', y: d.ai_funnel.map(f => f.stage), x: d.ai_funnel.map(f => Math.round(f.value)), text: d.ai_funnel.map(f => f.basis), textposition: 'inside', marker: { color: COLORS } }], { margin: { l: 220, r: 10, t: 20, b: 30 } }, { calc: ['AI-01', 'AI-02'] });
+  $('#mitgo').onclick = async () => { const b = $('#mitgo'); b.disabled = true; $('#mitout').innerHTML = spin('Re-running the engine with and without the mitigation...');
+    try { const m = await api('/api/bottlenecks/simulate', { overrides: ov, lever: $('#mitsel').value }); if (m.error) { $('#mitout').textContent = m.error; return; }
+      $('#mitout').innerHTML = `<table><tr><th></th><th>Before</th><th>After</th></tr><tr><td>NPV</td><td>${fmt.usd(m.before.npv)}</td><td>${fmt.usd(m.after.npv)}</td></tr><tr><td>2027 net</td><td>${fmt.usd(m.before.net_2027)}</td><td>${fmt.usd(m.after.net_2027)}</td></tr><tr><td>Exits</td><td>${fmt.int(m.before.exits)}</td><td>${fmt.int(m.after.exits)}</td></tr><tr><td>Mandates</td><td>${m.before.mandates_met}/5</td><td>${m.after.mandates_met}/5</td></tr><tr><td>Exits complete</td><td>${m.before.exits_complete}</td><td>${m.after.exits_complete}</td></tr><tr><td>Severity changed</td><td colspan=2>${m.changed.map(k => `${k}: ${m.severity_before[k]} → ${m.severity_after[k]}`).join('; ') || 'none'}</td></tr></table><div class="muted">${esc(m.note)}</div>`;
+      plot('br5', [{ type: 'bar', x: ['Exposure before', 'Exposure after'], y: [m.exposure_before, m.exposure_after], marker: { color: ['#f87171', '#34d399'] } }], { title: 'Quantified exposure (stated bases)' }, { calc: ['FIN-08'] });
+      Chat.note(`<b>Mitigation simulated:</b> ${esc(m.lever)}. NPV ${fmt.usd(m.before.npv)} → ${fmt.usd(m.after.npv)}; mandates ${m.after.mandates_met}/5; severity changed: ${m.changed.join(', ') || 'none'}.`);
+    } finally { b.disabled = false; } };
+  view().querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { $('#stout').innerHTML = spin(`Running stress test ${b.dataset.st} (two engine runs)...`);
+    const t = await api(`/api/bottlenecks/stress/${b.dataset.st}?overrides=` + encodeURIComponent(JSON.stringify(ov)));
+    $('#stout').innerHTML = `<b>${t.key}: ${esc(t.name)}</b><div>What happens first: ${esc(t.what_happens_first)}</div><div>NPV Δ ${fmt.usd(t.financial.npv_delta)} · 2027 net Δ ${fmt.usd(t.financial.net_2027_delta)} · one-time Δ ${fmt.usd(t.financial.one_time_delta)}</div>
+      <div>Exits Δ ${fmt.int(t.workforce.exits_delta)} · redeployed Δ ${fmt.int(t.workforce.redeployed_delta)} · exits complete ${t.timeline.exits_complete} (buffer ${t.timeline.buffer_weeks} wks)</div>
+      <div>Mandates: ${t.mandates.map(m => `<span class="${m.met ? 'met' : 'notmet'}">${m.id}</span>`).join(' ')}</div><div>Worsened: ${t.worsened.map(w => w.id).join(', ') || 'none'}</div>
+      <div>Critical actions: ${t.critical_actions.map(esc).join('; ')}</div>${t.not_modelled ? `<div class="muted">Not modelled: ${esc(t.not_modelled)}</div>` : ''}`;
+    Chat.note(`<b>Stress test ${t.key}</b> (${esc(t.name)}): NPV Δ ${fmt.usd(t.financial.npv_delta)}, mandates met ${t.mandates.filter(m => m.met).length}/5, first impact: ${esc(t.what_happens_first)}.`); });
+};
 
 // ---- War Room
 R.war = async () => {
@@ -477,7 +598,7 @@ R.roadmap = async () => {
   const rmb = $('#rm'); rmb.checked = S.rm; rmb.onchange = () => { S.rm = rmb.checked; document.body.classList.toggle('rm', S.rm); };
   document.body.classList.toggle('rm', S.rm);
   const tick = () => { const d = Math.ceil((new Date('2027-12-31T23:59:59') - new Date()) / 864e5); $('#deadline').textContent = `${d} days to 31 Dec 2027`; }; tick(); setInterval(tick, 36e5);
-  buildNav();
+  buildNav(); Chat.init();
   S.meta = await api('/api/meta');
   $('#provpill').textContent = `assistant: ${S.meta.provider.active}${S.meta.provider.model !== 'none' ? ' · ' + S.meta.provider.model : ' (deterministic)'}`;
   go((location.hash || '#ask').slice(1));

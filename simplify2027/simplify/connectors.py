@@ -20,9 +20,9 @@ from . import lake
 
 # ----------------------------------------------------------------------------- security abstractions
 ROLES = {  # role -> permissions
-    "executive": {"read:aggregate", "read:scenario", "run:scenario"},
-    "people_analytics": {"read:aggregate", "read:scenario", "run:scenario", "read:record", "read:lineage", "run:connector"},
-    "hr_business_partner": {"read:aggregate", "read:scenario", "read:record"},
+    "executive": {"approve:scenario", "read:aggregate", "read:scenario", "run:scenario"},
+    "people_analytics": {"approve:scenario", "ingest:document", "read:aggregate", "read:scenario", "run:scenario", "read:record", "read:lineage", "run:connector"},
+    "hr_business_partner": {"ingest:document", "read:aggregate", "read:scenario", "read:record"},
     "auditor": {"read:aggregate", "read:scenario", "read:lineage", "read:audit"},
 }
 

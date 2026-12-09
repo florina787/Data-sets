@@ -121,7 +121,7 @@ def economics(df: pd.DataFrame, params: dict) -> dict:
     g["capacity_fte"] = g.n * g.addressable_share * adoption * (1 - review)
     g["capacity_hours"] = g.capacity_fte * HOURS_PER_FTE
     g["capacity_value_usd"] = g.capacity_fte * g.cost          # VALUE OF TIME, not cash
-    g["token_cost_year"] = g.users * g.job_family.map(lambda f: per_fam[f][1]) * 12
+    g["token_cost_year"] = g.users * g.job_family.map(lambda f: per_fam[f][1]) * 12 * params.get("token_price_multiplier", 1.0)
     g["tokens_per_user_day"] = g.job_family.map(lambda f: per_fam[f][2])
     platform = params.get("ai_platform_per_seat_month", 30.0)
     g["platform_cost_year"] = g.users * platform * 12

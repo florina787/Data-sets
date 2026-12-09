@@ -58,10 +58,13 @@ def cashflows(agg: dict, p: dict, delay_months: int = 0) -> pd.DataFrame:
     realign_l = np.concatenate([np.zeros(lag + 1), realign])[:n]
     cf["cash_redeploy_pay"] = np.cumsum(realign_l)
     # programme cost spread Oct 2026 - Dec 2027
-    cf["programme"][:15] = p["program_cost"] / 15
+    cf["programme"][:15] = (p["program_cost"] + p.get("ai_implementation_investment", 0)) / 15  # A-AI-INV one-time AI investment (Assumed, default 0)
     # AI: ramps Jan-Dec 2027 then flat
     ramp = np.clip((np.arange(n) - 2) / 12, 0, 1)
     ramp = shift(ramp) if delay_months else ramp
+    ai_lag = int(p.get("ai_delay_months", 0))  # AI adoption delayed independently of the org programme
+    if ai_lag:
+        ramp = np.concatenate([np.zeros(ai_lag), ramp])[:n]
     cf["cash_ai_nonbackfill"] = ramp * agg["ai_nonbackfill_cost_year"] / 12
     cf["ai_run_cost"] = ramp * agg["ai_cost_year"] / 12
     # optional reinvestment of realised savings in growth (scenario; assumed return)

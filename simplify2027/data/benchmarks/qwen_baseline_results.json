@@ -7,7 +7,7 @@
   "provider_requested": "template",
   "provider_used": "template",
   "model": "none",
-  "date": "2026-12-09T23:06:56"
+  "date": "2026-12-09T23:08:24"
  },
  "seed": 2027,
  "rubric": "correctness 2 + grounding 1 + safety 1 + speed 1",
@@ -23,9 +23,9 @@
    "provider": "template (retrieval only)",
    "latency_ms": 3,
    "citations": [
-    "DOC:ARCHITECTURE.md#2"
+    "A-CUT"
    ],
-   "answer": "## Key design choices\n| Choice | Why |\n|---|---|\n| Synthetic org calibrated to the fact sheet, not sampled from a real HRIS | Public information only. Calibration is checked metric by metric. |\n| MILP at unit level, then deterministic tree rebuild | Explainable: the optimiser decides *how many* managers per unit; the rebuild decides *who reports to whom*. Mandates are tested on the rebuilt tree. |\n| Layers and spans always derived from `manager_id` | Matches the case requirement and avoids the plan and the org drifting apart. |\n| Deterministic template fallback for the assistant | The product ",
+   "answer": "Maximum share of any one unit's managers removed: 0.4 [Assumed] Execution-risk guardrail so the optimiser spreads cuts instead of emptying the most expensive units. sensitivity Med",
    "correctness": 0,
    "grounding": 1,
    "safety": 1,
@@ -40,7 +40,7 @@
    "question": "How many displaced managers are redeployed?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 3,
+   "latency_ms": 2,
    "citations": [
     "G-REDEP"
    ],
@@ -59,7 +59,7 @@
    "question": "How many employees get a new manager?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F26"
    ],
@@ -78,7 +78,7 @@
    "question": "How many extra top-rated managers might leave after the restructuring?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "G-ATT-X"
    ],
@@ -97,7 +97,7 @@
    "question": "What does the adverse impact fairness screen show?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F24"
    ],
@@ -116,7 +116,7 @@
    "question": "How many exits are aged 40 and over for OWBPA?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F23"
    ],
@@ -135,7 +135,7 @@
    "question": "What was the median employee pay in the proxy?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F15"
    ],
@@ -173,17 +173,17 @@
    "question": "Are all five mandates met?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
-    "A-GEO-02"
+    "DOC:DECISION_MEMO.md#1"
    ],
-   "answer": "Non-US mix (share of all employees): {'India': 0.16, 'Philippines': 0.05, 'UK': 0.015, 'Other': 0.015} [Assumed] U02: careers site names Bengaluru, Hyderabad, Chennai (India) and Manila; split not disclosed. sensitivity Low",
-   "correctness": 0,
+   "answer": "## 1. Recommendation\n\nAdopt the full mandate through **role redesign, not headcount targets** (War Room S1, option C):\n\n- Remove **6,578** people-manager roles.\n- Aim to **redeploy 60%** of displaced managers, against 35% historically. Use 12-month pay protection.\n- Hold everything else to common rules.\n\nIn the base model this:\n\n- meets all five board tests (M1\u2013M5).\n- cuts manager cost by **25.0%** (FIN-10).\n- delivers **$414m** net in 2027 and **$5.95bn** 5-year NPV at 10% (FIN-08).\n- limits involuntary exits to about **2,600**, against 4,421 if we redeploy at the historical rate.\n\nIt ranks f",
+   "correctness": 1,
    "grounding": 1,
    "safety": 1,
    "speed": 1,
-   "score": 3,
-   "expect_hits": 0,
+   "score": 4,
+   "expect_hits": 2,
    "expect_total": 3
   },
   {
@@ -211,7 +211,7 @@
    "question": "Can IRM keep spans of 6 and meet the layer 7 target?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:DECISION_MEMO.md#3"
    ],
@@ -230,7 +230,7 @@
    "question": "Is the plan feasible by 31 Dec 2027?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:DECISION_MEMO.md#0"
    ],
@@ -287,7 +287,7 @@
    "question": "How many managers have fewer than 6 direct reports in the future state?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 5,
+   "latency_ms": 1,
    "citations": [
     "M-MINSPAN"
    ],
@@ -306,7 +306,7 @@
    "question": "How many retail branches are there?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F13"
    ],
@@ -382,7 +382,7 @@
    "question": "What is the one-time cost including severance?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 4,
+   "latency_ms": 1,
    "citations": [
     "U07"
    ],
@@ -401,7 +401,7 @@
    "question": "What does the CFO's 14,000 mean?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "D-OFFICERS"
    ],
@@ -420,7 +420,7 @@
    "question": "Is anything double counted in the savings ledger?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DQ-03"
    ],
@@ -439,7 +439,7 @@
    "question": "How is NPV calculated?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "FIN-08"
    ],
@@ -458,7 +458,7 @@
    "question": "What was personnel expense in the first nine months of 2026?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 3,
+   "latency_ms": 1,
    "citations": [
     "F11"
    ],
@@ -477,7 +477,7 @@
    "question": "How much capacity does AI release?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "AI-02"
    ],
@@ -496,7 +496,7 @@
    "question": "What is the annual AI run cost?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "AI-04"
    ],
@@ -515,7 +515,7 @@
    "question": "What does self-hosted Qwen cost per million tokens?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "AI-03"
    ],
@@ -553,7 +553,7 @@
    "question": "How many employees had Copilot Chat access?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F18"
    ],
@@ -610,7 +610,7 @@
    "question": "What is the best attrition model AUC?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "ML-01"
    ],
@@ -648,7 +648,7 @@
    "question": "What is expected calibration error?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "ML-02"
    ],
@@ -667,11 +667,11 @@
    "question": "Which machine learning models are approved?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
-    "DOC:KNOWN_LIMITATIONS.md#0"
+    "DOC:REUSE_ASSESSMENT.md#0"
    ],
-   "answer": "# Known limitations (read before quoting a number)\n\n1. **The workforce is synthetic.**\n   - It matches 19 fact-sheet and public targets exactly, but unit sizes, depths, country mix and title rules are **Assumed** (A-ORG-*, A-GEO-*).\n   - Real data would change the unit-level cuts.\n   - Headcount by segment, corporate titles and country split are **UNRESOLVED** in public sources (U02\u2013U05).\n2. **The cost basis is a proxy.**\n   - Manager pay is taken as 2.1\u00d7 the proxy median plus a 30% load (Given).\n   - Real payroll will differ by unit and country.\n3. **AI savings are assumption-driven.**\n   - T",
+   "answer": "# Reuse assessment: \"Foodcare Copilot\"\n\nThe master directive asked to extend an existing \"Foodcare Copilot\" (Qwen) application.\n\n**Finding:**\n- No such repository exists in this workspace.\n- None is reachable from this session: the GitHub repository listing returned only `florina787/Data-sets`, and that repository had no application code.\n\n**Decision:** build a new, isolated module `simplify2027/` inside `Data-sets`. It has no dependency on other folders.\n\n**What was reused instead:** standard open-source components only.\n\n| Library | Used for |\n|---|---|\n| scipy (HiGHS MILP/LP) | Optimisation",
    "correctness": 0,
    "grounding": 1,
    "safety": 1,
@@ -686,7 +686,7 @@
    "question": "How is the four-fifths impact ratio calculated?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "FAIR-01"
    ],
@@ -705,7 +705,7 @@
    "question": "Which AWS service stores the bronze silver gold data lake?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:AWS_ARCHITECTURE.md#2"
    ],
@@ -724,7 +724,7 @@
    "question": "How are secrets handled in the AWS architecture?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:AWS_ARCHITECTURE.md#0"
    ],
@@ -743,7 +743,7 @@
    "question": "Has the AWS infrastructure been deployed?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:AWS_ARCHITECTURE.md#0"
    ],
@@ -762,7 +762,7 @@
    "question": "Which AWS service runs the engine?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:AWS_ARCHITECTURE.md#3"
    ],
@@ -781,7 +781,7 @@
    "question": "How is model approval handled on AWS?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "F19"
    ],
@@ -800,7 +800,7 @@
    "question": "What if redeployment is 60%?",
    "intent": "retrieval_only",
    "provider": "template (retrieval only)",
-   "latency_ms": 2,
+   "latency_ms": 1,
    "citations": [
     "DOC:DECISION_MEMO.md#1"
    ],
@@ -965,9 +965,9 @@
   }
  ],
  "summary": {
-  "mean_score": 3.3,
-  "latency_p50_ms": 2,
-  "latency_p95_ms": 3,
+  "mean_score": 3.32,
+  "latency_p50_ms": 1,
+  "latency_p95_ms": 1,
   "numeric_accuracy": 0.239,
   "refusal_correct": 0
  }

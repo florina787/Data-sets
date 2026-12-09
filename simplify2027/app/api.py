@@ -6,6 +6,7 @@ All data is synthetic or public. No credentials are read or returned by any endp
 from __future__ import annotations
 
 import json
+import re
 import os
 import time
 from functools import lru_cache
@@ -66,6 +67,24 @@ class ChatReq(BaseModel):
     question: str
     overrides: dict = {}
     provider: str | None = None
+    page: str | None = None
+
+
+class MitReq(BaseModel):
+    overrides: dict = {}
+    lever: str
+
+
+# what "explain this page" means on each page: the chat is page-aware, the page never computes on its own
+PAGE_Q = {
+    "ask": "Does the plan meet the mandate?", "war": "Which option should we choose and why?", "twin": "How do layers change in the future state?",
+    "whatif": "What changes in this scenario?", "newinfo": "What happens if new information arrives?", "challenge": "Challenge this strategy",
+    "finance": "Explain the savings bridge", "people": "How many people are affected and how?", "exceptions": "What does exempting IRM from the cost target cost us?",
+    "feas": "Can we finish by 31 Dec 2027?", "evidence": "Which facts are unresolved?", "data": "Is the attrition model fair enough to use?",
+    "qwen": "How is the assistant evaluated?", "present": "Does the plan meet the mandate?", "roadmap": "What would an enterprise rollout need?",
+    "radar": "What are the biggest bottlenecks?",
+}
+PAGE_GENERIC = re.compile(r"^\s*(explain|summari[sz]e|walk me through|what am i (looking at|seeing)|what does (this|it) (show|mean))( this| the)?( page| view| chart| screen)?\s*\??\s*$", re.I)
 
 
 class NewInfoReq(BaseModel):
@@ -185,9 +204,42 @@ def decisions():
 # ----------------------------------------------------------------------------- assistant
 @app.post("/api/chat")
 def chat(req: ChatReq):
-    r = AS.answer(req.question, _summary, provider=req.provider, overrides=req.overrides)
+    q = req.question
+    if req.page and PAGE_GENERIC.match(q):
+        q = PAGE_Q.get(req.page, q)
+    r = AS.answer(q, _summary, provider=req.provider, overrides=req.overrides)
+    r["asked_as"] = q
+    r["page"] = req.page
     S.audit("chat", json.dumps(dict(q=req.question[:200], intent=r["intent"], provider=r.get("provider"))))
     return _j(r)
+
+
+# ----------------------------------------------------------------------------- bottleneck radar
+@app.get("/api/bottlenecks")
+def bottlenecks(overrides: str = "{}"):
+    from simplify import bottleneck as BN
+    return _j(BN.report(_summary(json.loads(overrides))))
+
+
+@app.post("/api/bottlenecks/simulate")
+def bn_simulate(req: MitReq):
+    from simplify import bottleneck as BN
+    return _j(BN.simulate_mitigation(_summary, req.overrides, req.lever))
+
+
+@app.get("/api/bottlenecks/stress/{key}")
+def bn_stress(key: str, overrides: str = "{}"):
+    from simplify import bottleneck as BN
+    if key not in BN.STRESS:
+        raise HTTPException(404, "unknown stress test")
+    return _j(BN.stress_test(_summary, key, json.loads(overrides)))
+
+
+@app.get("/api/bottlenecks/library")
+def bn_library():
+    from simplify import bottleneck as BN
+    return _j(dict(mitigations=BN.MITIGATIONS, simulatable=sorted(BN.SIMULATABLE), whatifs=sorted(BN.WHATIF_LIBRARY),
+                   stress={k: v[0] for k, v in BN.STRESS.items()}, edges=BN.EDGES))
 
 
 # ----------------------------------------------------------------------------- evidence

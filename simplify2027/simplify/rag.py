@@ -31,6 +31,8 @@ def tokens(s: str) -> list[str]:
         t = t.strip(".")
         if t in STOP:
             continue
+        if len(t) > 4 and t.endswith("s") and not t.endswith("ss") and t not in SYN:
+            t = t[:-1]  # light stemming: layers -> layer
         out += SYN[t].split() if t in SYN else [t]
     return out
 
@@ -117,6 +119,16 @@ class Index:
 @lru_cache(maxsize=1)
 def index() -> Index:
     return Index(corpus())
+
+
+def extract(text: str, q: str, n: int = 3) -> str:
+    """Line-level reranking: keep the n lines of a passage that share most terms with the question."""
+    qt = set(tokens(q))
+    lines = [l.strip() for l in re.split(r"\n+|(?<=[.;])\s+(?=[A-Z])", text) if len(l.strip()) > 20 and not set(l.strip()) <= set("|-: ")]
+    if len(lines) <= n:
+        return " ".join(lines)
+    scored = sorted(range(len(lines)), key=lambda i: -len(qt & set(tokens(lines[i]))))[:n]
+    return " ... ".join(lines[i] for i in sorted(scored))
 
 
 def supported(hits: list[dict], min_bm25: float = 3.0, min_dense: float = 0.45) -> bool:

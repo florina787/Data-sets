@@ -11,3 +11,4 @@ outputs/current_state.csv
 outputs/future_state.csv
 outputs/org_graph_*_edges.csv
 .env
+data/ingest/

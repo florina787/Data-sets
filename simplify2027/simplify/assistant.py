@@ -143,8 +143,35 @@ def t_assumption(s, q):
     return "Relevant assumptions:\n" + "\n".join(lines), [], [h["id"] for h in hits], None
 
 
+def t_bottleneck(s, q):
+    from . import bottleneck as BN
+    bns = BN.detect(s)
+    pr = BN.priorities(bns)
+    if re.search(r"challenge this|what could (go wrong|break)|weak", q, re.I):
+        hi = [b for b in bns if b["severity"] == "High"]
+        txt = ("Challenge of the current scenario (structured):\n"
+               f"1 Weakest assumption: AI non-backfill savings rest on Assumed adoption ({s['params']['ai_adoption']:.0%}) - see BN-T2.\n"
+               f"2 Most likely bottleneck (earliest impact): {pr[0]['title']} ({pr[0]['bottleneck']}).\n"
+               f"3 Highest financial exposure: {max(bns, key=lambda b: b['exposure_usd'] or 0)['title']}.\n"
+               f"4 Highest people risk: {next(b['title'] for b in bns if b['id'] == 'BN-P1')}.\n"
+               f"5 Highest operational risk: {next(b['title'] for b in bns if b['id'] == 'BN-R2')}.\n"
+               f"6 Highest revenue risk: {next(b['title'] for b in bns if b['id'] == 'BN-R1')} (elasticity is an assumption).\n"
+               f"7 Highest governance risk: {next(b['title'] for b in bns if b['id'] == 'BN-G2')}.\n"
+               f"8 Evidence gaps: HR data is synthetic (BN-T1); adoption and revenue elasticity have no public evidence.\n"
+               f"9 Mitigations: " + "; ".join(f"{r['bottleneck']} -> {r['action']}" for r in pr[:3]) + ".\n"
+               f"10 Still unresolved: {len(hi)} High bottlenecks need an owner decision; exception requests remain open.")
+    else:
+        txt = (f"{len(bns)} bottlenecks detected ({sum(b['severity'] == 'High' for b in bns)} High). Top priorities: "
+               + "; ".join(f"#{r['rank']} {r['title']} ({r['severity']}, {r['horizon']}, owner {r['owner']})" for r in pr[:4])
+               + ". Severity follows the stated rule on each item - it is not a probability. Evidence types: "
+               + ", ".join(f"{t} {sum(b['evidence_type'] == t for b in bns)}" for t in ("measured", "modeled", "assumed")) + ".")
+    nums = [dict(label=r["title"], value=r["severity"], ref=r["bottleneck"]) for r in pr[:5]]
+    return txt, nums, ["DQ-02", "PPL-01", "ORG-04"], dict(type="radar", data="bottleneck")
+
+
 TOOLS = [  # (name, pattern, function) - order matters: first two matches are used
     ("calc", r"how (is|are|do you|does the model) .{0,60}(calculat|comput|derive|measur|estimat)|\bformula\b|definition of", t_calc),
+    ("bottleneck", r"bottleneck|what could (go wrong|break)|challenge this (strategy|plan|scenario)|mitigat|stress.?test|early warning|biggest risks?|risk radar|risk register", t_bottleneck),
     ("cfo_14000", r"14[,\.]?000|cfo.{0,40}(roles|managers)", t_cfo14k),
     ("cro_irm", r"\b(cro|irm|risk management)\b.{0,60}(span|layer|exempt)|span.{0,20}6.{0,40}irm|\bcro\b.{0,40}(want|ask|position|request)", t_cro),
     ("feasibility", r"deadline|critical path|feasib|on time|31 dec|slip|delay", t_feasibility),
@@ -247,7 +274,7 @@ def answer(q: str, summary_fn, provider: str | None = None, mode: str = "optimis
             lines = []
             for h in top:
                 tag = "" if h["status"] in ("VERIFIED", "CALC", "DOC") else f" [{h['status']}]"
-                lines.append(f"- {h['text'][:300]}{tag} ({h['cite']})")
+                lines.append(f"- {rag.extract(rag.index().docs[[d['id'] for d in rag.index().docs].index(h['id'])]['text'], q)[:420]}{tag} ({h['cite']})")
             parts.append("From the evidence base:\n" + "\n".join(lines))
             cites += [h["id"] for h in top]
             intent = "retrieval"
