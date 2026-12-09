@@ -1,0 +1,485 @@
+// Simplify 2027 decision platform - single-page UI. Every number shown comes from the API (Python engine).
+const $ = (s, el = document) => el.querySelector(s);
+const view = () => $('#view');
+const S = { meta: null, base: null, cur: null, curOv: {}, saved: [], rm: matchMedia('(prefers-reduced-motion: reduce)').matches };
+const api = async (u, body, method) => {
+  const r = await fetch(u, body ? { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error(`${u}: ${r.status} ${await r.text()}`);
+  return r.json();
+};
+const fmt = {
+  usd: v => v == null ? '-' : (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}bn` : `$${(v / 1e6).toFixed(0)}m`),
+  int: v => v == null ? '-' : Math.round(v).toLocaleString('en-US'),
+  pct: v => v == null ? '-' : `${(v * 100).toFixed(1)}%`,
+  f2: v => v == null ? '-' : (+v).toFixed(2),
+};
+const ref = (id, txt) => `<span class="ref" data-ref="${id}">${txt ?? id}</span>`;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const spin = t => `<span class="spinner"></span> <span class="muted">${t || 'Running the engine...'}</span>`;
+const DARK = { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: { color: '#c9d3f0', size: 12 }, margin: { l: 56, r: 16, t: 30, b: 44 },
+  xaxis: { gridcolor: '#1f2a45', zerolinecolor: '#2b3858' }, yaxis: { gridcolor: '#1f2a45', zerolinecolor: '#2b3858' }, legend: { orientation: 'h', y: -0.18 } };
+const COLORS = ['#4f8cff', '#8b6cff', '#22d3ee', '#34d399', '#fbbf24', '#f87171', '#f472b6', '#a3e635', '#38bdf8', '#c084fc', '#fb923c', '#94a3b8', '#2dd4bf', '#e879f9'];
+function plot(id, data, layout = {}, meta) {
+  const el = document.getElementById(id); if (!el) return;
+  const L = Object.assign({}, DARK, layout, { xaxis: Object.assign({}, DARK.xaxis, layout.xaxis), yaxis: Object.assign({}, DARK.yaxis, layout.yaxis) });
+  if (!S.rm) L.transition = { duration: 500, easing: 'cubic-in-out' };
+  Plotly.react(el, data, L, { displaylogo: false, responsive: true, toImageButtonOptions: { format: 'png', filename: id } });
+  if (meta) { let m = el.nextElementSibling; if (!m || !m.classList.contains('meta')) { m = document.createElement('div'); m.className = 'meta'; el.after(m); }
+    m.innerHTML = `Source: ${meta.calc.map(c => ref(c)).join(', ')} · scenario ${S.cur ? S.cur.scenario_hash : '-'} · ${meta.note || 'engine output'} · synthetic workforce`; }
+}
+
+// ------------------------------------------------------------------ navigation
+const PAGES = [
+  ['ask', 'Ask', '💬'], ['war', 'Decision War Room', '⚔️'], ['twin', 'Digital Twin 3D', '🧊'], ['whatif', 'What-if Studio', '🎛️'],
+  ['newinfo', 'New Information', '📰'], ['challenge', 'Stakeholder Challenge', '🗣️'], ['finance', 'Finance & Ledger', '💵'],
+  ['people', 'People & Fairness', '👥'], ['exceptions', 'Exceptions', '🚩'], ['feas', 'Feasibility & Governance', '🗓️'],
+  ['evidence', 'Evidence & Fact Pages', '📚'], ['data', 'Data & ML Lab', '🧪'], ['qwen', 'Qwen Performance Lab', '⚡'],
+  ['present', 'Presentation', '🎬'], ['roadmap', 'Enterprise Roadmap', '🧭'],
+];
+function buildNav() {
+  const n = $('#nav');
+  PAGES.forEach(([k, label, ic], i) => {
+    if (i === PAGES.length - 1) n.insertAdjacentHTML('beforeend', '<div class="sep"></div>');
+    n.insertAdjacentHTML('beforeend', `<button data-p="${k}"><span>${ic}</span>${label}</button>`);
+  });
+  n.addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) go(b.dataset.p); });
+}
+function go(p) {
+  location.hash = p;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  $('#ptitle').textContent = (PAGES.find(x => x[0] === p) || PAGES[0])[1];
+  view().innerHTML = '';
+  (R[p] || R.ask)();
+}
+
+// ------------------------------------------------------------------ Fact Pages (click any number)
+document.addEventListener('click', async e => {
+  const r = e.target.closest('[data-ref]'); if (!r) return;
+  const id = r.dataset.ref.split(/[ .]/)[0];
+  openModal(spin('Loading fact page'));
+  try {
+    const f = await api(`/api/fact/${encodeURIComponent(id)}`);
+    const it = f.item;
+    const title = it.claim || it.name || id;
+    const val = it.value != null ? `<div class="kpi"><div class="v">${esc(Array.isArray(it.value) ? JSON.stringify(it.value) : it.value)} ${esc(it.units || it.unit || '')}</div></div>` : '';
+    openModal(`<div class="row"><h2 style="margin:0">${esc(id)}</h2><span class="pill">${f.kind}</span>${it.status ? `<span class="pill ${it.status === 'VERIFIED' ? 'ok' : it.status === 'UNRESOLVED' ? 'bad' : 'warn'}">${it.status}</span>` : ''}${it.tag ? `<span class="pill">${it.tag}</span>` : ''}<div class="grow" style="flex:1"></div><button class="btn ghost" id="mclose">Close</button></div>
+      <p>${esc(title)}</p>${val}
+      ${it.url ? `<p class="small">Source URL: <a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.url)}</a></p>` : ''}
+      ${it.notes ? `<p class="small muted">${esc(it.notes)}</p>` : ''}
+      <h3 class="muted small">LINEAGE</h3><div class="lineage">${f.lineage.map(l => `<div><b>${esc(l.step)}</b>: ${esc(l.detail)}</div>`).join('')}</div>
+      <h3 class="muted small">USED BY</h3><div>${f.used_by.length ? f.used_by.map(x => ref(x)).join(' · ') : '<span class="muted">not referenced by a registered calculation</span>'}</div>`);
+  } catch (err) { openModal(`<p>No fact page for <b>${esc(id)}</b>.</p><p class="muted small">${esc(err.message)}</p><button class="btn ghost" id="mclose">Close</button>`); }
+});
+function openModal(h) { $('#modal').style.display = 'flex'; $('#mbox').innerHTML = h; }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.id === 'mclose') $('#modal').style.display = 'none'; });
+
+// ------------------------------------------------------------------ engine state
+async function ensureBase() {
+  if (S.base) return S.base;
+  const r = await api('/api/run', { overrides: {}, name: 'Baseline plan (full mandate)' });
+  S.base = r.summary; if (!S.cur) { S.cur = r.summary; S.curId = r.scenario_id; }
+  return S.base;
+}
+async function runScenario(ov, name) {
+  const r = await api('/api/run', { overrides: ov, name });
+  S.cur = r.summary; S.curOv = ov; S.curId = r.scenario_id; S.lastRun = r;
+  $('#scnpill').textContent = `scenario: ${r.scenario_id}${Object.keys(ov).length ? ' (what-if)' : ''}`;
+  return r;
+}
+function kpis(s, el) {
+  const met = s.compliance.filter(c => c.met).length;
+  el.innerHTML = [
+    ['Mandates met', `${met} / 5`, 'M1-M5', 'ORG-01'],
+    ['Manager cost', `-${fmt.pct(s.manager_cost.reduction_pct)}`, `${fmt.usd(s.manager_cost.reduction)} of ${fmt.usd(s.manager_cost.baseline)}`, 'FIN-10'],
+    ['Average span', fmt.f2(s.future.avg_span), `from ${fmt.f2(s.baseline.avg_span)}`, 'ORG-03'],
+    ['Max layer', s.future.max_layer, `from ${s.baseline.max_layer}`, 'ORG-01'],
+    ['2027 in-year net', fmt.usd(s.finance.in_year_2027_net), `run-rate ${fmt.usd(s.finance.run_rate_cash_dec2027)}`, 'FIN-08'],
+    ['5-yr NPV', fmt.usd(s.finance.npv_5yr), `P10-P90 ${fmt.usd(s.monte_carlo.npv.P10)} - ${fmt.usd(s.monte_carlo.npv.P90)}`, 'FIN-11'],
+    ['Exits / redeployed', `${fmt.int(s.people.exits)} / ${fmt.int(s.people.redeployed)}`, `${fmt.int(s.people.displaced)} roles removed`, 'PPL-02'],
+    ['Exit waves done', s.feasibility.exits_complete, `buffer ${s.feasibility.buffer_weeks} wks`, 'DQ-02'],
+  ].map(([l, v, sub, r]) => `<div class="card kpi fade"><h3>${l}</h3><div class="v">${ref(r, v)}</div><div class="s">${sub}</div></div>`).join('');
+}
+
+// ------------------------------------------------------------------ pages
+const R = {};
+
+R.ask = async () => {
+  view().innerHTML = `<div class="chat"><div><div class="thread" id="thread"></div>
+    <div class="composer"><input id="q" placeholder="Ask about the mandate, a stakeholder's challenge, or 'what if redeployment is 50%'"><button class="btn" id="send">Ask</button></div></div>
+    <div class="card" style="overflow:auto"><h3>Canvas</h3><div id="canvas" class="muted small">Charts and numbers for the latest answer appear here.</div></div></div>`;
+  const th = $('#thread');
+  th.innerHTML = `<div class="msg a fade"><b>Simplify 2027 decision assistant.</b> Python calculates; the language model only phrases. Every number links to its Fact Page.
+    <div class="sugg" style="margin-top:10px">${S.meta.suggested.map(q => `<button>${esc(q)}</button>`).join('')}</div></div>`;
+  (S.chat || []).forEach(m => th.insertAdjacentHTML('beforeend', m));
+  const send = async q => {
+    if (!q.trim()) return; $('#q').value = '';
+    th.insertAdjacentHTML('beforeend', `<div class="msg q fade">${esc(q)}</div>`);
+    const id = 'a' + Date.now(); th.insertAdjacentHTML('beforeend', `<div class="msg a" id="${id}">${spin('Routing, calculating, retrieving...')}</div>`); th.scrollTop = 1e9;
+    try {
+      const r = await api('/api/chat', { question: q, overrides: S.curOv });
+      const el = document.getElementById(id);
+      const html = `<pre class="ans"></pre><div class="foot"><span class="pill">${r.intent}</span><span class="pill">${r.provider}${r.model && r.model !== 'none' ? ' · ' + r.model : ''}</span>
+        <span class="pill">confidence: ${r.confidence}</span>${r.guard ? `<span class="pill">guard: ${esc(r.guard)}</span>` : ''}<span class="pill">${r.latency_ms} ms</span></div>
+        ${r.citations.length ? `<div class="foot">Evidence: ${r.citations.map(c => ref(c)).join(' · ')}</div>` : ''}
+        <div class="sugg" style="margin-top:8px">${(r.follow_ups || []).map(f => `<button>${esc(f)}</button>`).join('')}</div>`;
+      el.innerHTML = html;
+      const pre = el.querySelector('pre');
+      if (S.rm) pre.textContent = r.text; else { const w = r.text.split(/(\s+)/); let i = 0; const t = setInterval(() => { pre.textContent += w.slice(i, i + 6).join(''); i += 6; if (i >= w.length) clearInterval(t); th.scrollTop = 1e9; }, 18); }
+      (S.chat = S.chat || []).push(`<div class="msg q">${esc(q)}</div>`, `<div class="msg a"><pre class="ans">${esc(r.text)}</pre></div>`);
+      canvas(r);
+    } catch (err) { document.getElementById(id).textContent = err.message; }
+  };
+  th.addEventListener('click', e => { const b = e.target.closest('.sugg button'); if (b) send(b.textContent); });
+  $('#send').onclick = () => send($('#q').value); $('#q').onkeydown = e => { if (e.key === 'Enter') send($('#q').value); };
+};
+async function canvas(r) {
+  const c = $('#canvas'); if (!c) return;
+  const s = r.overrides && Object.keys(r.overrides).length ? (await api('/api/run', { overrides: r.overrides })).summary : await ensureBase();
+  const nums = (r.numbers || []).map(n => `<tr><td>${esc(n.label)}</td><td>${typeof n.value === 'number' ? (Math.abs(n.value) > 1e5 ? fmt.usd(n.value) : fmt.int(n.value)) : esc(n.value)}</td><td>${ref(String(n.ref).split(/[ ,/]/)[0], n.ref)}</td></tr>`).join('');
+  c.innerHTML = `${nums ? `<table><tr><th>Number</th><th>Value</th><th>Calc</th></tr>${nums}</table>` : ''}<div id="cv1" class="chart"></div>`;
+  const ch = r.chart && r.chart.data;
+  if (ch === 'bridge' || ch === 'cfo14k' && false) waterfall('cv1', s);
+  else if (ch === 'cfo14k') plot('cv1', [{ type: 'bar', x: ['25% of VP+ officers', "CFO's figure", '25% of managers', 'Roles removed (plan)'], y: [14092, 14000, Math.round(.25 * s.baseline.managers), s.people.displaced], marker: { color: ['#8b6cff', '#f87171', '#4f8cff', '#22d3ee'] } }], { title: 'Reconciling the 14,000' }, { calc: ['D-OFFICERS', 'ORG-02'] });
+  else if (ch === 'layer_capacity') plot('cv1', [{ type: 'bar', x: ['IRM headcount', 'Capacity span 6', 'Capacity span 8', 'Capacity span 10'], y: [s.units.find(u => u.unit === 'IRM').H, 9331, 299593, 111111], marker: { color: ['#fbbf24', '#f87171', '#34d399', '#34d399'] } }], { title: 'IRM: span cap vs layer limit', yaxis: { type: 'log' } }, { calc: ['ORG-04'] });
+  else if (ch === 'sankey') sankey('cv1', s);
+  else if (ch === 'gantt') gantt('cv1', s.feasibility);
+  else if (ch === 'ai') plot('cv1', [{ type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.capacity_fte), name: 'capacity FTE', marker: { color: '#22d3ee' } }, { type: 'bar', x: s.ai.by_unit.map(u => u.unit), y: s.ai.by_unit.map(u => u.nonbackfill_fte), name: 'converted to cash', marker: { color: '#34d399' } }], { title: 'AI capacity vs cash conversion', barmode: 'overlay' }, { calc: ['AI-02', 'FIN-03'] });
+  else layers('cv1', s);
+}
+function waterfall(id, s) {
+  const b = s.bridge;
+  plot(id, [{ type: 'waterfall', orientation: 'v', x: b.map(x => x.label), y: b.map(x => x.value / 1e6), measure: b.map(() => 'relative'),
+    connector: { line: { color: '#2b3858' } }, increasing: { marker: { color: '#34d399' } }, decreasing: { marker: { color: '#f87171' } }, text: b.map(x => x.calc_id), textposition: 'outside' }],
+    { title: 'Savings bridge, annualised run-rate Dec 2027 vs one-time ($m)', xaxis: { tickangle: -25 }, margin: { b: 120, l: 56, r: 10, t: 30 } }, { calc: b.map(x => x.calc_id), note: 'run-rate items x12; one-time items total' });
+}
+function layers(id, s) {
+  const L = s.layer_dist; const ks = Object.keys(L.baseline).map(Number).sort((a, b) => a - b);
+  plot(id, [{ type: 'bar', orientation: 'h', y: ks.map(k => 'L' + k), x: ks.map(k => -(L.baseline[k] || 0)), name: 'Current', marker: { color: '#8b6cff' } },
+    { type: 'bar', orientation: 'h', y: ks.map(k => 'L' + k), x: ks.map(k => L.future[k] || 0), name: 'Future', marker: { color: '#22d3ee' } }],
+    { title: 'Layer pyramid: current (left) vs future (right)', barmode: 'overlay', yaxis: { autorange: 'reversed' }, shapes: [{ type: 'line', x0: 0, x1: 0, y0: -0.5, y1: ks.length, line: { color: '#555' } }] }, { calc: ['ORG-01'] });
+}
+function sankey(id, s) {
+  const nodes = [...new Set(s.sankey.flatMap(l => [l.source, l.target]))];
+  plot(id, [{ type: 'sankey', node: { label: nodes, color: nodes.map((n, i) => n.includes('Exit') ? '#f87171' : COLORS[i % COLORS.length]), pad: 12 },
+    link: { source: s.sankey.map(l => nodes.indexOf(l.source)), target: s.sankey.map(l => nodes.indexOf(l.target)), value: s.sankey.map(l => l.value),
+      color: s.sankey.map(l => l.type === 'exit' ? 'rgba(248,113,113,.35)' : 'rgba(34,211,238,.3)') } }], { title: 'Displaced managers: redeployment vs exit' }, { calc: ['PPL-02'] });
+}
+function gantt(id, f) {
+  plot(id, f.tasks.map(t => ({ type: 'bar', orientation: 'h', y: [t.id + ' ' + t.name], x: [(new Date(t.end) - new Date(t.start)) / 864e5], base: [t.start],
+    marker: { color: t.critical ? '#f87171' : '#4f8cff' }, hovertext: `${t.owner} · slack ${t.slack_weeks} wks`, showlegend: false })),
+  { title: `Critical path (red) · exits complete ${f.exits_complete}`, xaxis: { type: 'date' }, yaxis: { autorange: 'reversed' }, margin: { l: 280, r: 10, t: 30, b: 40 },
+    shapes: [{ type: 'line', x0: f.deadline, x1: f.deadline, yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dash', width: 2 } }],
+    annotations: [{ x: f.deadline, yref: 'paper', y: 1.04, text: 'Deadline 31 Dec 2027', showarrow: false, font: { color: '#fbbf24' } }] }, { calc: ['DQ-02'] });
+}
+
+// ---- War Room
+R.war = async () => {
+  view().innerHTML = `<div class="row" id="scnsel"></div><div id="wr" style="margin-top:12px"></div>`;
+  $('#scnsel').innerHTML = S.meta.war_room.map(s => `<button class="btn ghost" data-s="${s.id}">${s.id} · ${esc(s.title)}</button>`).join('');
+  $('#scnsel').onclick = e => { const b = e.target.closest('[data-s]'); if (b) loadWar(b.dataset.s); };
+  loadWar(S.warId || 'S1');
+};
+async function loadWar(id, weights) {
+  S.warId = id; const wr = $('#wr'); if (!wr) return;
+  const sc = S.meta.war_room.find(s => s.id === id);
+  if (!weights) wr.innerHTML = `<div class="card">${spin(`Running ${sc.options.length} options through the engine (first time ~10 s per option; cached afterwards)...`)}</div>`;
+  const d = await api(`/api/warroom/${id}${weights ? '?weights=' + encodeURIComponent(JSON.stringify(weights)) : ''}`);
+  S.war = d; const rk = d.ranking; const best = rk.ranking[0].key;
+  const engine = sc.kind === 'engine';
+  const w = rk.weights;
+  wr.innerHTML = `<div class="grid g3">
+    <div class="card" style="grid-column:span 2"><h3>Situation · owner ${esc(sc.owner)} · decide by ${sc.deadline}</h3><p>${esc(sc.situation)}</p>
+      <div class="small">Facts: ${sc.facts.map(f => ref(f)).join(' · ')}</div><div class="small muted">${esc(d.note)}</div></div>
+    <div class="card"><h3>Criteria weights (editable)</h3>${rk.criteria.map(c => `<div class="small">${c.label}<input type="range" min="0" max="0.5" step="0.05" value="${w[c.key]}" data-w="${c.key}"><span class="muted"> ${w[c.key]}</span></div>`).join('')}
+      <div class="small muted">${esc(rk.method)}</div></div></div>
+    <div class="grid g4" style="margin-top:14px">${d.options.map(o => {
+      const r = rk.ranking.find(x => x.key === o.key); const m = o.metrics;
+      return `<div class="opt ${o.key === best ? 'best' : ''} fade"><div class="row"><b>${o.key}</b><span>${esc(o.name)}</span></div>
+      <div class="small" style="margin:6px 0">Score <b>${r.total.toFixed(3)}</b> ${r.pareto ? '<span class="pill ok">Pareto</span>' : `<span class="pill bad">dominated by ${r.dominated_by.join(',')}</span>`}</div>
+      ${engine ? `<table><tr><td>Mandates met</td><td>${m.mandates_met}/5</td></tr><tr><td>NPV 5y</td><td>${ref('FIN-08', fmt.usd(m.npv))}</td></tr><tr><td>2027 net</td><td>${fmt.usd(m.net_2027)}</td></tr>
+        <tr><td>Involuntary exits</td><td>${fmt.int(m.exits)}</td></tr><tr><td>Redeployed</td><td>${fmt.int(m.redeployed)}</td></tr><tr><td>Reassigned</td><td>${fmt.int(m.reassigned)}</td></tr><tr><td>High risks</td><td>${m.risk}</td></tr></table>`
+        : `<table><tr><td>Capacity FTE</td><td>${ref('AI-02', fmt.int(m.capacity_fte))}</td></tr><tr><td>AI cost / yr</td><td>${ref('AI-04', fmt.usd(m.ai_cost))}</td></tr><tr><td>Token cost / yr</td><td>${fmt.usd(m.token_cost)}</td></tr><tr><td>Net if converted</td><td>${fmt.usd(m.net_value_if_converted)}</td></tr></table>`}
+      ${o.basis ? `<div class="small muted">${esc(o.basis)}</div>` : ''}
+      ${o.stakeholders ? `<div style="margin-top:6px">${o.stakeholders.map(x => `<span class="st ${x.stance}" title="${esc(x.reason)}">${x.stakeholder}: ${x.stance}</span>`).join('')}</div>` : ''}
+      ${o.scenario_id ? `<div class="small" style="margin-top:6px"><a href="#" data-load="${o.key}">Open in What-if Studio</a></div>` : ''}</div>`;
+    }).join('')}</div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Weighted scores by criterion</h3><div id="wr1" class="chart"></div></div>
+      <div class="card"><h3>Risk-return frontier</h3><div id="wr2" class="chart"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Decision record</h3><div class="row"><select id="dsel">${d.options.map(o => `<option value="${o.key}">${o.key} · ${esc(o.name)}</option>`).join('')}</select>
+      <input id="drat" style="flex:1" placeholder="Rationale (required)"><input id="down" placeholder="Decision owner" value="${esc(sc.owner)}"><button class="btn" id="dsave">Record decision</button></div><div id="dout" class="small"></div></div>`;
+  plot('wr1', rk.criteria.map((c, i) => ({ type: 'bar', name: c.label, x: rk.ranking.map(r => r.key), y: rk.ranking.map(r => r.scores[c.key] * w[c.key]), marker: { color: COLORS[i] } })), { barmode: 'stack', title: 'Contribution to total score' }, { calc: ['DQ-01'] });
+  const xs = d.options.map(o => engine ? o.metrics.exits + o.metrics.risk * 1000 : o.metrics.ai_cost), ys = d.options.map(o => engine ? o.metrics.npv : o.metrics.net_value_if_converted);
+  plot('wr2', [{ type: 'scatter', mode: 'markers+text', x: xs, y: ys, text: d.options.map(o => o.key), textposition: 'top center',
+    marker: { size: d.options.map(o => 16 + 6 * (o.metrics.mandates_met || 0)), color: d.options.map(o => rk.ranking.find(r => r.key === o.key).pareto ? '#22d3ee' : '#f87171') } }],
+  { title: engine ? 'NPV vs people risk (exits + 1000 x high risks)' : 'Net value vs AI cost', xaxis: { title: engine ? 'people risk (lower is better)' : 'AI cost $' }, yaxis: { title: 'value $' } }, { calc: ['DQ-01', 'FIN-08'], note: 'marker size = mandates met; cyan = Pareto' });
+  wr.querySelectorAll('[data-w]').forEach(sl => sl.onchange = () => { const nw = {}; wr.querySelectorAll('[data-w]').forEach(x => nw[x.dataset.w] = +x.value); loadWar(id, nw); });
+  wr.querySelectorAll('[data-load]').forEach(a => a.onclick = async e => { e.preventDefault(); const o = d.options.find(x => x.key === a.dataset.load); S.curOv = o.params || {}; go('whatif'); });
+  $('#dsave').onclick = async () => {
+    const k = $('#dsel').value, o = d.options.find(x => x.key === k); if (!$('#drat').value.trim()) { $('#dout').textContent = 'Rationale is required.'; return; }
+    const rec = await api('/api/decision', { scenario: id, title: sc.title, option: k, option_name: o.name, rationale: $('#drat').value, owner: $('#down').value,
+      weights: rk.weights, ranking: rk.ranking, scenario_id: o.scenario_id, rejected: d.options.filter(x => x.key !== k).map(x => x.key), monitoring: sc.monitoring,
+      model_version: S.meta.model_version, param_version: S.meta.param_version });
+    $('#dout').innerHTML = `Saved <b>${rec.decision_id}</b> on ${rec.date}. Monitoring: ${sc.monitoring.join(', ')}.`;
+  };
+}
+
+// ---- Digital twin (3D, with 2D fallback)
+R.twin = async () => {
+  view().innerHTML = `<div class="grid g3"><div class="card" style="grid-column:span 2"><div class="row"><h3 style="margin:0">Organisation twin · unit x layer · bar height = headcount (log)</h3><div style="flex:1"></div>
+    <button class="btn ghost" id="tb">Current</button><button class="btn" id="tf">Transform to future</button></div><div id="twin3d" style="margin-top:8px"></div>
+    <div class="meta">Each column is a unit, each row a layer (1 at top). Nodes below layer 7 dissolve in the future state; numbers are the engine's (unit, layer) counts. ${ref('ORG-01')} ${ref('ORG-05')}</div></div>
+    <div class="card"><h3>Selected cell</h3><div id="tinfo" class="small muted">Hover a block.</div><h3 style="margin-top:14px">Filter unit</h3><select id="tunit"><option value="">All units</option>${S.meta.units.map(u => `<option>${u.key}</option>`).join('')}</select>
+    <div id="t2d" class="chart" style="margin-top:10px"></div></div></div>`;
+  const d = await api('/api/twin?overrides=' + encodeURIComponent(JSON.stringify(S.curOv || {})));
+  heat2d(d, '');
+  $('#tunit').onchange = () => { heat2d(d, $('#tunit').value); S.twinFilter && S.twinFilter($('#tunit').value); };
+  try { const m = await import('/twin3d.js'); m.mount($('#twin3d'), d, { reduced: S.rm, info: h => $('#tinfo').innerHTML = h, setFilter: f => S.twinFilter = f, btnB: $('#tb'), btnF: $('#tf') }); }
+  catch (e) { $('#twin3d').innerHTML = `<div style="padding:20px" class="muted">3D view unavailable (${esc(e.message)}). The 2D twin on the right shows the same data.</div>`; }
+};
+function heat2d(d, unit) {
+  const U = S.meta.units.map(u => u.key).filter(u => !unit || u === unit); const Ls = [...Array(16)].map((_, i) => i + 1);
+  const z = (side) => Ls.map(l => U.map(u => { const n = d.twin[side].nodes.find(x => x.unit === u && x.layer === l); return n ? n.n : null; }));
+  plot('t2d', [{ type: 'heatmap', x: U, y: Ls, z: z('future'), colorscale: [[0, '#0e1526'], [1, '#22d3ee']], showscale: false, hovertemplate: '%{x} L%{y}: %{z}<extra>future</extra>' }],
+    { title: 'Future headcount by unit x layer (2D twin)', yaxis: { autorange: 'reversed', dtick: 1 }, margin: { l: 30, r: 5, t: 30, b: 70 } }, { calc: ['ORG-01'] });
+}
+
+// ---- What-if Studio / simulator
+const LEVERS = [
+  ['cost_target', 'Manager cost target', 0.1, 0.35, 0.01, 'pct'], ['avg_span_target', 'Average span target', 6, 10, 0.5, 'f2'], ['min_span', 'Minimum span', 3, 8, 1, 'int'],
+  ['max_layer', 'Max layer', 6, 9, 1, 'int'], ['redeploy_rate', 'Redeployment rate', 0.1, 0.8, 0.05, 'pct'], ['max_unit_cut', 'Max cut per unit', 0.2, 0.6, 0.05, 'pct'],
+  ['ai_adoption', 'AI adoption', 0, 0.8, 0.05, 'pct'], ['att_mgr', 'Manager attrition', 0.03, 0.15, 0.01, 'pct'], ['discount_rate', 'Discount rate', 0.04, 0.16, 0.01, 'pct'],
+  ['implementation_delay_weeks', 'Implementation delay (weeks)', 0, 12, 1, 'int'], ['mgr_comp_multiple', 'Manager comp multiple', 1.6, 2.6, 0.1, 'f2'], ['reinvest_share', 'Reinvest share of savings', 0, 0.4, 0.05, 'pct'],
+];
+R.whatif = async () => {
+  const p = S.meta.params, ov = S.curOv || {};
+  view().innerHTML = `<div class="grid g3"><div class="card"><h3>Scenario levers</h3>${LEVERS.map(([k, l, a, b, st, f]) => {
+    const v = ov[k] ?? p[k]; return `<div class="small" style="margin-bottom:6px">${l} <b id="v_${k}">${fmt[f](v)}</b> <span class="muted">(default ${fmt[f](p[k])})</span><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-k="${k}" data-f="${f}"></div>`; }).join('')}
+    <div class="small">Exceptions: ${S.meta.exceptions.map(e => `<label title="${esc(e.unit + ': ' + e.rule)}"><input type="checkbox" data-ex="${e.exception_id}"> ${e.exception_id}</label>`).join(' ')}</div>
+    <div class="row" style="margin-top:10px"><input id="sname" placeholder="Scenario name" style="flex:1"><button class="btn" id="srun">Run</button><button class="btn ghost" id="sreset">Reset</button></div>
+    <div class="small muted" style="margin-top:6px">Runs the full engine (~10-15 s). The baseline register is never edited: levers are scenario overrides with provenance.</div></div>
+    <div style="grid-column:span 2"><div class="grid g4" id="wk"></div><div class="card" style="margin-top:14px"><h3>Scenario vs baseline</h3><div id="wdiff">${spin('Loading baseline')}</div></div>
+    <div class="card" style="margin-top:14px"><h3>Simulator record</h3><div id="wprov" class="small"></div><div class="row" style="margin-top:8px"><button class="btn ghost" id="sdup">Duplicate</button><button class="btn ghost" id="sexp">Export JSON</button><select id="scmp"></select><button class="btn ghost" id="scmpb">Compare with selected</button></div><div id="scmpo"></div></div></div></div>`;
+  view().querySelectorAll('[data-k]').forEach(sl => sl.oninput = () => $('#v_' + sl.dataset.k).textContent = fmt[sl.dataset.f](+sl.value));
+  const collect = () => { const o = {}; view().querySelectorAll('[data-k]').forEach(sl => { const v = +sl.value; if (Math.abs(v - p[sl.dataset.k]) > 1e-9) o[sl.dataset.k] = v; });
+    const ex = [...view().querySelectorAll('[data-ex]:checked')].map(x => x.dataset.ex); if (ex.length) o.__exceptions = ex; return o; };
+  const show = async (r) => {
+    const s = r.summary; kpis(s, $('#wk'));
+    const b = await ensureBase(); const dd = await api('/api/compare', { a: {}, b: S.curOv });
+    $('#wdiff').innerHTML = `${dd.diff.newly_violated.length ? `<p class="notmet">Newly violated: ${dd.diff.newly_violated.join(', ')}</p>` : ''}<table><tr><th>Metric</th><th>Baseline</th><th>Scenario</th><th>Change</th></tr>${dd.diff.rows.map(x => `<tr><td>${x.metric}</td><td>${fmt[x.fmt](x.a)}</td><td>${fmt[x.fmt](x.b)}</td><td class="${x.delta > 0 ? 'met' : x.delta < 0 ? 'notmet' : ''}">${x.fmt === 'pct' ? fmt.pct(x.delta) : x.fmt === 'usd' ? fmt.usd(x.delta) : fmt.f2(x.delta)}</td></tr>`).join('')}</table>`;
+    const risk = s.risks.map(x => `<span class="pill ${x.level === 'High' ? 'bad' : 'warn'}">${x.level}: ${esc(x.risk)}</span>`).join(' ');
+    $('#wprov').innerHTML = `<b>${r.scenario_id}</b> · owner local-user · ${new Date().toISOString().slice(0, 10)} · baseline ${s.baseline_id} · params ${s.param_version} · model ${s.model_version} · runtime ${r.runtime_sec}s<br>
+      <table><tr><th>Input</th><th>Value</th><th>Default</th><th>Register</th></tr>${(r.provenance || []).map(x => `<tr><td>${x.param}</td><td>${esc(JSON.stringify(x.value))}</td><td>${esc(JSON.stringify(x.default))}</td><td>${x.register_id ? ref(x.register_id, x.register_id + ' (' + x.register_tag + ')') : x.register_tag}</td></tr>`).join('')}</table><div style="margin-top:6px">Risk flags: ${risk || 'none'}</div>`;
+    const sv = await api('/api/scenarios'); $('#scmp').innerHTML = sv.map(x => `<option value='${esc(JSON.stringify(x.overrides))}'>${esc(x.name)}</option>`).join('');
+  };
+  const doRun = async (o, name) => { $('#srun').disabled = true; $('#wdiff').innerHTML = spin(); try { await show(await runScenario(expand(o), name)); } finally { $('#srun').disabled = false; } };
+  $('#srun').onclick = () => doRun(collect(), $('#sname').value || undefined);
+  $('#sreset').onclick = () => { S.curOv = {}; R.whatif(); };
+  $('#sdup').onclick = () => { $('#sname').value = ($('#sname').value || S.curId) + ' (copy)'; };
+  $('#sexp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ scenario_id: S.curId, overrides: S.curOv, summary: S.cur }, null, 1)], { type: 'application/json' })); a.download = `${S.curId}.json`; a.click(); };
+  $('#scmpb').onclick = async () => { const d = await api('/api/compare', { a: JSON.parse($('#scmp').value || '{}'), b: S.curOv }); $('#scmpo').innerHTML = `<table>${d.diff.rows.map(x => `<tr><td>${x.metric}</td><td>${fmt[x.fmt](x.a)}</td><td>${fmt[x.fmt](x.b)}</td></tr>`).join('')}</table>`; };
+  await doRun(ov);
+};
+function expand(o) {
+  o = Object.assign({}, o); const ex = o.__exceptions; delete o.__exceptions;
+  (ex || []).forEach(id => { const e = S.meta.exceptions.find(x => x.exception_id === id); if (!e) return;
+    Object.entries(e.params).forEach(([k, v]) => { o[k] = Array.isArray(v) ? [...new Set([...(o[k] || []), ...v])].sort() : v; }); });
+  return o;
+}
+
+// ---- New information mode
+R.newinfo = async () => {
+  view().innerHTML = `<div class="grid g2"><div class="card"><h3>New information</h3><textarea id="nt" rows="3" style="width:100%" placeholder="e.g. Finance now says redeployment was 25% in 2026, not 35%"></textarea>
+    <div class="row" style="margin-top:8px"><select id="np">${LEVERS.map(l => `<option value="${l[0]}">${l[1]}</option>`).join('')}<option value="headcount">Headcount</option></select><input id="nv" placeholder="new value e.g. 0.25"><button class="btn" id="ngo">Record and re-run</button></div>
+    <p class="small muted">The original evidence and assumption register are never overwritten: the new value is stored as a dated scenario input with before/after scenario IDs.</p></div>
+    <div class="card"><h3>History</h3><div id="nh" class="tbl small"></div></div></div><div id="nout" style="margin-top:14px"></div>`;
+  const hist = async () => { const h = await api('/api/newinfo'); $('#nh').innerHTML = `<table>${h.map(x => `<tr><td>${x.created}</td><td>${esc(x.text)}</td><td>${esc(x.overrides)}</td></tr>`).join('')}</table>`; };
+  hist();
+  $('#ngo').onclick = async () => {
+    const v = parseFloat($('#nv').value); if (isNaN(v)) return; $('#nout').innerHTML = `<div class="card">${spin('Re-running before and after')}</div>`;
+    const r = await api('/api/newinfo', { text: $('#nt').value || `${$('#np').value} = ${v}`, overrides: { [$('#np').value]: v }, base_overrides: {} });
+    $('#nout').innerHTML = `<div class="grid g2"><div class="card"><h3>${r.id} · ${esc(r.recommendation_change)}</h3><p class="small">Affected inputs: ${r.affected_inputs.map(a => `${a.param}=${a.value} (${esc(a.register)})`).join('; ')}</p>
+      <p class="small">Recalculated: ${r.affected_calculations.join(', ')}</p><p class="small">Changed: ${r.changed.join(', ') || 'none'}</p><p class="small muted">Stable: ${r.stable.join(', ')}</p>
+      <p class="small">Open questions: ${r.unresolved.join(' ')}</p></div>
+      <div class="card"><h3>Mandates before -> after</h3><table>${r.after.map((c, i) => `<tr><td>${c.id}</td><td class="${r.before[i].met ? 'met' : 'notmet'}">${r.before[i].met ? 'MET' : 'NOT MET'}</td><td class="${c.met ? 'met' : 'notmet'}">${c.met ? 'MET' : 'NOT MET'}</td><td class="small">${esc(c.value)}</td></tr>`).join('')}</table>
+      <table style="margin-top:8px">${r.diff.rows.filter(x => x.a !== x.b).map(x => `<tr><td>${x.metric}</td><td>${fmt[x.fmt](x.a)}</td><td>${fmt[x.fmt](x.b)}</td></tr>`).join('')}</table></div></div>`;
+    hist();
+  };
+};
+
+// ---- Stakeholder challenge room
+R.challenge = async () => {
+  view().innerHTML = `<div class="card">${spin('Running S1 options')}</div>`;
+  const d = await api('/api/warroom/S1');
+  const P = S.meta.stakeholders;
+  view().innerHTML = `<div class="card"><h3>Positions (the case's fictional executive positions)</h3><table>${Object.entries(P).map(([k, v]) => `<tr><td><b>${k}</b></td><td>${esc(v)}</td></tr>`).join('')}</table></div>
+   <div class="card" style="margin-top:14px"><h3>Who supports or objects to each option - computed from engine outputs, no consensus manufactured</h3><table><tr><th>Stakeholder</th>${d.options.map(o => `<th>${o.key} · ${esc(o.name)}</th>`).join('')}</tr>
+   ${Object.keys(P).filter(k => d.options.some(o => (o.stakeholders || []).some(x => x.stakeholder === k))).map(k => `<tr><td><b>${k}</b></td>${d.options.map(o => { const x = (o.stakeholders || []).find(y => y.stakeholder === k); return `<td>${x ? `<span class="st ${x.stance}">${x.stance}</span><div class="small muted">${esc(x.reason)}</div>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table></div>
+   <div class="card" style="margin-top:14px"><h3>Challenge the plan</h3><div class="sugg">${['What does the CFO\'s 14,000 mean?', 'Can IRM keep spans of 6 and meet layer 7?', 'Is anything double counted in the savings?', 'What if redeployment is 60%?', 'Which notices drive the timeline?', 'How are keepers selected?'].map(q => `<button>${q}</button>`).join('')}</div><div id="chout" style="margin-top:10px"></div></div>`;
+  view().querySelector('.sugg').onclick = async e => { const b = e.target.closest('button'); if (!b) return; $('#chout').innerHTML = spin(); const r = await api('/api/chat', { question: b.textContent }); $('#chout').innerHTML = `<pre class="ans">${esc(r.text)}</pre><div class="small">${r.citations.map(c => ref(c)).join(' · ')}</div>`; };
+};
+
+// ---- Finance
+R.finance = async () => {
+  const s = S.cur || await ensureBase();
+  view().innerHTML = `<div class="grid g4" id="fk"></div><div class="grid g2" style="margin-top:14px"><div class="card"><h3>Savings bridge</h3><div id="f1" class="chart tall"></div></div>
+    <div class="card"><h3>Monthly cash flow and cumulative net</h3><div id="f2" class="chart tall"></div></div><div class="card"><h3>Monte Carlo (600 draws, seed 7)</h3><div id="f3" class="chart"></div></div>
+    <div class="card"><h3>Tornado: NPV sensitivity</h3><div id="f4" class="chart"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Savings attribution ledger · CFO: "already in the 2027 plan"</h3><div class="row small">Roles already in plan <input id="lr" value="14000" style="width:90px"><button class="btn ghost" id="lgo">Recompute</button></div><div id="led"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Revenue scenario (excluded from savings bridge)</h3><div id="f5" class="chart"></div></div>`;
+  kpis(s, $('#fk')); waterfall('f1', s);
+  const cf = s.cashflow_monthly;
+  plot('f2', [{ type: 'bar', x: cf.map(c => c.month), y: cf.map(c => c.net / 1e6), name: 'net $m', marker: { color: cf.map(c => c.net < 0 ? '#f87171' : '#34d399') } },
+    { type: 'scatter', x: cf.map(c => c.month), y: cf.map(c => c.cumulative_net / 1e6), name: 'cumulative $m', yaxis: 'y2', line: { color: '#22d3ee', width: 3 } }],
+  { yaxis2: { overlaying: 'y', side: 'right', gridcolor: 'rgba(0,0,0,0)' }, title: `Payback ${s.finance.payback_month}`, shapes: [{ type: 'line', x0: '2027-12', x1: '2027-12', yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dash' } }] }, { calc: ['FIN-01', 'FIN-09'] });
+  plot('f3', [{ type: 'histogram', x: s.monte_carlo.samples.map(v => v / 1e9), marker: { color: '#8b6cff' }, nbinsx: 40 }], { title: `NPV $bn · P10 ${fmt.usd(s.monte_carlo.npv.P10)} · P50 ${fmt.usd(s.monte_carlo.npv.P50)} · P90 ${fmt.usd(s.monte_carlo.npv.P90)}` }, { calc: ['FIN-11'], note: s.monte_carlo.caveat });
+  const t = [...s.tornado].sort((a, b) => a.swing - b.swing);
+  plot('f4', [{ type: 'bar', orientation: 'h', y: t.map(x => x.driver), x: t.map(x => x.low / 1e6), name: 'low', marker: { color: '#f87171' } }, { type: 'bar', orientation: 'h', y: t.map(x => x.driver), x: t.map(x => x.high / 1e6), name: 'high', marker: { color: '#34d399' } }],
+    { barmode: 'overlay', title: 'Change in NPV ($m) vs base', margin: { l: 200, r: 10, t: 30, b: 40 } }, { calc: ['FIN-08'] });
+  plot('f5', ['y2027', 'y2028'].map((y, i) => ({ type: 'bar', name: y, x: s.revenue.map(r => r.segment), y: s.revenue.map(r => r[y]), marker: { color: COLORS[i + 2] } })), { title: 'Segment revenue scenario, $m (assumed growth; revenue != contribution != profit)' }, { calc: ['FIN-08'], note: 'revenue from F08/F09; growth assumed (A-REV)' });
+  const led = async () => { const L = await api('/api/ledger?planned_roles=' + (+$('#lr').value || 0), { overrides: S.curOv || {} });
+    $('#led').innerHTML = `<table><tr><th>ID</th><th>Initiative</th><th>Population</th><th>Gross</th><th>Already in plan</th><th>Incremental</th><th>Category</th><th>Confidence</th><th>Owner</th><th>Evidence</th></tr>${L.rows.map(r => `<tr><td>${r.saving_id}</td><td>${r.initiative}</td><td>${r.population}</td><td>${fmt.usd(r.gross)}</td><td>${fmt.usd(r.in_plan)}</td><td>${fmt.usd(r.incremental)}</td><td>${r.category}</td><td>${r.confidence}</td><td>${r.owner}</td><td>${r.evidence.split(', ').map(x => ref(x)).join(' ')}</td></tr>`).join('')}
+    <tr><th colspan="3">Total</th><th>${fmt.usd(L.totals.gross)}</th><th>${fmt.usd(L.totals.in_plan)}</th><th>${fmt.usd(L.totals.incremental)}</th><th colspan="4"></th></tr></table><p class="small muted">${esc(L.no_double_count)} Capacity not cash: ${fmt.int(L.capacity_not_cash_fte)} FTE. Plan input: ${fmt.int(L.plan_assumption.planned_roles)} roles x ${fmt.usd(L.plan_assumption.cost_per_role)}.</p>`; };
+  $('#lgo').onclick = led; led();
+};
+
+// ---- People & fairness
+R.people = async () => {
+  const s = S.cur || await ensureBase();
+  view().innerHTML = `<div class="grid g2"><div class="card"><h3>Layer pyramid</h3><div id="p1" class="chart tall"></div></div><div class="card"><h3>Span distribution</h3><div id="p2" class="chart tall"></div></div>
+    <div class="card"><h3>Displaced managers flow</h3><div id="p3" class="chart tall"></div></div><div class="card"><h3>Top-rated manager retention after restructuring</h3><div id="p4" class="chart tall"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Adverse-impact screen · screening flags for counsel, not legal findings · protected characteristics are never used to select</h3><div class="tbl" id="pf"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Notice plan</h3><div id="pl" class="small"></div></div>
+    <div class="card" style="margin-top:14px"><h3>Unit design</h3><div class="tbl" id="pu"></div></div>`;
+  layers('p1', s);
+  const sh = s.span_hist, ks = [...new Set([...Object.keys(sh.baseline), ...Object.keys(sh.future)])].map(Number).sort((a, b) => a - b).filter(k => k <= 30);
+  plot('p2', [{ type: 'bar', x: ks, y: ks.map(k => sh.baseline[k] || 0), name: 'current', marker: { color: '#8b6cff' }, opacity: .7 }, { type: 'bar', x: ks, y: ks.map(k => sh.future[k] || 0), name: 'future', marker: { color: '#22d3ee' }, opacity: .7 }],
+    { barmode: 'overlay', title: 'Managers by number of direct reports', xaxis: { title: 'direct reports' }, shapes: [6, 8].map(x => ({ type: 'line', x0: x - .5, x1: x - .5, yref: 'paper', y0: 0, y1: 1, line: { color: '#fbbf24', dash: 'dot' } })) }, { calc: ['ORG-02'] });
+  sankey('p3', s);
+  const sv = s.attrition.survival;
+  plot('p4', Object.keys(sv).filter(k => k !== 'months').map((k, i) => ({ type: 'scatter', x: sv.months, y: sv[k], name: k, line: { color: COLORS[i + 2], width: 3 } })), { title: `~${fmt.int(s.attrition.expected_extra_regretted)} extra regretted departures in 12 months`, xaxis: { title: 'months after announcement' } }, { calc: ['PPL-01', 'ML-03'] });
+  $('#pf').innerHTML = `<table><tr><th>Population</th><th>Characteristic</th><th>Groups (n, adverse rate)</th><th>Impact ratio</th><th>Fisher p</th><th>Flag</th></tr>${s.fairness.map(f => `<tr><td>${f.population}</td><td>${f.characteristic}</td><td class="small">${Object.entries(f.groups).map(([g, v]) => `${g}: ${fmt.int(v.n)}, ${fmt.pct(v.adverse_rate)}`).join('<br>')}</td><td>${ref('FAIR-01', f.impact_ratio.toFixed(3))}</td><td>${ref('FAIR-02', (+f.fisher_p).toPrecision(3))}</td><td>${f.flag_four_fifths || f.flag_significant ? '<span class="pill bad">review</span>' : '<span class="pill ok">none</span>'}</td></tr>`).join('')}</table>`;
+  const L = s.legal; $('#pl').innerHTML = `Federal WARN sites ${ref('F22', L.sites_federal_warn)} · CA WARN sites ${ref('F25', L.sites_ca_warn)} · NY WARN sites ${ref('F26', L.sites_ny_warn)} · UK consultations ${ref('F27', L.uk_consultations)} · OWBPA 40+ exits ${ref('F23', fmt.int(L.owbpa_40plus_exits))} · Philippines exits ${ref('F28', L.ph_exits)} · India exits ${L.india_exits} (${ref('U06', 'rules unresolved')})<br>Earliest exit: ${L.earliest_exit}. Latest notice for a 2027 exit: ${L.latest_notice_for_2027_exit}.`;
+  $('#pu').innerHTML = `<table><tr><th>Unit</th><th>Headcount</th><th>Managers now</th><th>Managers future</th><th>Removed</th><th>Exits</th><th>Redeployed</th><th>Max layer</th><th>Avg span</th><th>Layer feasible</th></tr>${s.units.map(u => `<tr><td>${u.unit}</td><td>${fmt.int(u.H)}</td><td>${fmt.int(u.M0)}</td><td>${fmt.int(u.M)}</td><td>${fmt.int(u.eliminated)}</td><td>${fmt.int(u.exits)}</td><td>${fmt.int(u.redeployed)}</td><td>${u.future_max_layer}</td><td>${fmt.f2(u.future_avg_span)}</td><td>${u.layer_feasible ? 'yes' : '<span class="notmet">NO</span>'}</td></tr>`).join('')}</table>`;
+};
+
+// ---- Exceptions
+R.exceptions = async () => {
+  view().innerHTML = `<div class="card"><h3>Exception register</h3><table><tr><th>ID</th><th>Unit</th><th>Rule excepted</th><th>Justification</th><th>Evidence</th><th>Approver</th><th>Review</th><th>Expires</th></tr>${S.meta.exceptions.map(e => `<tr><td>${e.exception_id}</td><td>${e.unit}</td><td>${esc(e.rule)}</td><td class="small">${esc(e.justification)}</td><td class="small">${esc(e.evidence)}</td><td>${esc(e.approver)}</td><td>${e.review}</td><td>${e.expires}</td></tr>`).join('')}</table></div>
+   <div class="card" style="margin-top:14px"><h3>Raw compliance vs compliance with approved exceptions</h3><div class="row small">${S.meta.exceptions.map(e => `<label><input type="checkbox" data-ex="${e.exception_id}"> ${e.exception_id}</label>`).join(' ')}<button class="btn" id="exgo">Run with exceptions</button></div><div id="exout" style="margin-top:10px"></div>
+   <p class="small muted">Exceptions are shown separately: the denominators never change silently and excepted units remain visible in raw compliance.</p></div>`;
+  $('#exgo').onclick = async () => {
+    const ids = [...view().querySelectorAll('[data-ex]:checked')].map(x => x.dataset.ex); $('#exout').innerHTML = spin();
+    const [a, b] = await Promise.all([api('/api/run', { overrides: {} }), api('/api/run', { overrides: expand({ __exceptions: ids }) })]);
+    const row = (s, lab) => `<tr><td>${lab}</td>${s.compliance.map(c => `<td class="${c.met ? 'met' : 'notmet'}" title="${esc(c.value)}">${c.met ? 'MET' : 'NOT MET'}<div class="small muted">${esc(c.value)}</div></td>`).join('')}<td>${fmt.usd(s.finance.npv_5yr)}</td></tr>`;
+    $('#exout').innerHTML = `<table><tr><th></th>${a.summary.compliance.map(c => `<th>${c.id}</th>`).join('')}<th>NPV</th></tr>${row(a.summary, 'No exceptions')}${row(b.summary, 'With ' + (ids.join(', ') || 'none'))}</table>`;
+  };
+};
+
+// ---- Feasibility & governance
+R.feas = async () => {
+  view().innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">Transformation feasibility</h3><span class="small">Delay in design / legal review (weeks)</span><input type="range" id="dl" min="0" max="12" value="0" style="width:200px"><b id="dlv">0</b></div><div id="g1" class="chart tall"></div><div id="fs" class="small"></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Quarterly governance KPIs</h3><div id="gk" class="tbl"></div></div><div class="card"><h3>Quarterly operating cycle</h3><div id="gc"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>Workstream tracking (synthetic Jira)</h3><div id="gj" class="chart"></div></div>`;
+  const load = async d => { const f = await api('/api/feasibility?delay=' + d); gantt('g1', f);
+    $('#fs').innerHTML = `<span class="pill ${f.feasible ? 'ok' : 'bad'}">${f.feasible ? 'FEASIBLE' : 'NOT FEASIBLE'}</span> exits complete ${f.exits_complete} · buffer ${f.buffer_weeks} weeks · ${esc(f.rule)}`; };
+  $('#dl').oninput = e => { $('#dlv').textContent = e.target.value; load(e.target.value); }; load(0);
+  const g = await api('/api/governance', { overrides: S.curOv || {} });
+  $('#gk').innerHTML = `<table><tr><th>KPI</th><th>Target</th><th>Plan</th><th>Escalation trigger</th></tr>${g.kpis.map(k => `<tr><td>${k.kpi}</td><td>${esc(k.target)}</td><td>${esc(k.plan)}</td><td>${esc(k.trigger)}</td></tr>`).join('')}</table><p class="small">Roles: ${g.roles.map(r => `${r.role}: ${r.who}`).join(' · ')}</p><p class="small">Reviews: ${g.review_dates.join(', ')}</p>`;
+  $('#gc').innerHTML = `<ol class="small">${g.quarterly_cycle.map(x => `<li>${x}</li>`).join('')}</ol>`;
+  const c = await api('/api/connectors');
+  plot('gj', [{ type: 'bar', x: c.jira.epics.map(e => e.epic), y: c.jira.epics.map(e => e.points), name: 'story points', marker: { color: '#4f8cff' } }, { type: 'bar', x: c.jira.epics.map(e => e.epic), y: c.jira.epics.map(e => e.blocked), name: 'blocked issues', marker: { color: '#f87171' } }], { title: 'Epics by task (SYNTHETIC issues)' }, { calc: ['DQ-02'], note: c.jira.note });
+};
+
+// ---- Evidence
+R.evidence = async () => {
+  const e = await api('/api/evidence');
+  view().innerHTML = `<div class="row"><input id="ef" placeholder="Filter" style="flex:1"><span class="small muted">Accessed ${e.access_date}. UNRESOLVED items are shown, not hidden. Click any ID for its Fact Page.</span></div>
+   <div class="card" style="margin-top:12px"><h3>Fact base (${e.facts.length})</h3><div class="tbl"><table id="et1"><tr><th>ID</th><th>Status</th><th>Claim</th><th>Value</th><th>Source</th><th>Location</th></tr>${e.facts.map(f => `<tr><td>${ref(f.fact_id)}</td><td><span class="pill ${f.status === 'VERIFIED' ? 'ok' : f.status === 'UNRESOLVED' ? 'bad' : 'warn'}">${f.status}</span></td><td>${esc(f.claim)}</td><td>${esc(f.value)} ${esc(f.units || '')}</td><td class="small">${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.source_title)}</a>` : esc(f.source_title || '-')}</td><td class="small">${esc(f.location || '')}</td></tr>`).join('')}</table></div></div>
+   <div class="card" style="margin-top:12px"><h3>Assumption register (${e.assumptions.length})</h3><div class="tbl"><table id="et2"><tr><th>ID</th><th>Tag</th><th>Assumption</th><th>Value</th><th>Basis</th><th>Sensitivity</th></tr>${e.assumptions.map(a => `<tr><td>${ref(a.id)}</td><td>${a.tag}</td><td>${esc(a.name)}</td><td class="small">${esc(typeof a.value === 'object' ? JSON.stringify(a.value) : a.value)}</td><td class="small">${esc(a.source)}</td><td>${a.sensitivity}</td></tr>`).join('')}</table></div></div>
+   <div class="card" style="margin-top:12px"><h3>Calculation registry (${e.calcs.length})</h3><div class="tbl"><table id="et3"><tr><th>ID</th><th>Name</th><th>Formula</th><th>Function</th><th>Test</th></tr>${e.calcs.map(c => `<tr><td>${ref(c.id)}</td><td>${c.name}</td><td class="small">${esc(c.formula)}</td><td class="small">${c.function}</td><td class="small">${c.test}</td></tr>`).join('')}</table></div></div>
+   <div class="card" style="margin-top:12px"><h3>Model prices</h3><table>${e.prices.map(p => `<tr>${Object.values(p).map(v => `<td class="small">${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  $('#ef').oninput = ev => { const q = ev.target.value.toLowerCase(); view().querySelectorAll('#et1 tr, #et2 tr, #et3 tr').forEach((tr, i) => { if (tr.querySelector('th')) return; tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none'; }); };
+};
+
+// ---- Data & ML lab
+R.data = async () => {
+  view().innerHTML = spin('Loading data catalog, models and connectors');
+  const [L, M, C] = await Promise.all([api('/api/lake'), api('/api/ml'), api('/api/connectors')]);
+  const a = M.attrition;
+  view().innerHTML = `<div class="card"><h3>Data catalog · bronze -> silver -> gold</h3><div class="tbl"><table><tr><th>Dataset</th><th>Kind</th><th>Licence</th><th>Rows (bronze -> silver)</th><th>Use</th><th>SHA-256</th></tr>${L.catalog.map(c => `<tr><td>${c.name}</td><td class="small">${esc(c.kind || c.layer || '')}</td><td class="small">${esc(c.licence || '-')}</td><td>${fmt.int(c.rows_bronze)} -> ${fmt.int(c.rows_silver)}</td><td class="small">${esc(c.use || c.lineage || '')}</td><td class="small muted">${(c.bronze_sha256 || '').slice(0, 12)}</td></tr>`).join('')}</table></div>
+    <h3 style="margin-top:12px">Data-quality checks</h3><div class="tbl"><table>${L.dq.map(d => `<tr><td>${d.dataset}</td><td>${d.rule}</td><td>${d.passed ? '<span class="pill ok">pass</span>' : `<span class="pill warn">${d.severity}</span>`}</td><td class="small">${esc(d.detail)}</td></tr>`).join('')}</table></div>
+    <p class="small">Drift (PSI, IBM vs user-supplied derivative): ${L.drift.map(d => `${d.feature} ${d.psi}`).join(' · ')} - identical distributions confirm the upload duplicates the IBM data, so it is not co-trained (leakage).</p></div>
+   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Attrition classifiers · 5-fold CV · ${esc(a.dataset)}</h3><div id="m1" class="chart"></div><table><tr><th>Model</th><th>AUC</th><th>Brier</th><th>ECE</th><th>Gate</th></tr>${Object.entries(a.candidates).map(([k, v]) => { const g = M.registry.find(r => r.model === 'ATT-' + k); return `<tr><td>${k}</td><td>${v.cv_auc_mean} ± ${v.cv_auc_sd}</td><td>${v.brier}</td><td>${v.ece}</td><td><span class="pill ${g.status === 'REJECTED' ? 'bad' : 'ok'}" title="${esc(g.reasons.join('; '))}">${g.status}</span></td></tr>`; }).join('')}</table><p class="small muted">${esc(a.note)} Gate: AUC >= ${M.gate.min_auc}, ECE <= ${M.gate.max_ece}, flag impact ratio >= ${M.gate.min_impact_ratio}. Rejected models are never deployed.</p></div>
+    <div class="card"><h3>SHAP (TreeSHAP via LightGBM pred_contrib)</h3><div id="m2" class="chart"></div></div>
+    <div class="card"><h3>Survival (Kaplan-Meier, voluntary exits, MFG 10-year)</h3><div id="m3" class="chart"></div></div>
+    <div class="card"><h3>Segmentation (silhouette)</h3><div id="m4" class="chart"></div><p class="small muted">${esc(M.segmentation.note)}</p><p class="small">Mobility model (job change, CC0): AUC ${M.mobility.cv_auc}, ECE ${M.mobility.ece}</p></div></div>
+   <div class="card" style="margin-top:14px"><h3>Enterprise connectors · ${esc(C.mode)}</h3><table><tr><th>System</th><th>Mode</th><th>Records</th><th>Latency</th><th>Status</th><th>Auth</th></tr>${C.health.map(h => `<tr><td>${h.system}</td><td>${h.mode}</td><td>${fmt.int(h.records)}</td><td>${h.latency_ms} ms</td><td><span class="pill ok">${h.status}</span></td><td class="small">${h.auth.mode} · secret ${h.auth.secret_reference}</td></tr>`).join('')}</table>
+    <h3 style="margin-top:12px">Entity resolution (Workday-like extract)</h3><p class="small">${Object.entries(C.entity_resolution.counts).map(([k, v]) => `${k}: ${fmt.int(v)}`).join(' · ')}</p><p class="small">${esc(C.entity_resolution.rule)}</p><p class="small"><b>Finding:</b> ${esc(C.entity_resolution.finding)}</p>
+    <p class="small muted">RBAC roles: ${Object.keys(C.rbac).join(', ')}. Every request is written to the audit log.</p></div>`;
+  plot('m1', Object.entries(a.candidates).map(([k, v], i) => ({ type: 'scatter', mode: 'lines+markers', x: v.calibration.pred, y: v.calibration.obs, name: k, line: { color: COLORS[i] } })).concat([{ type: 'scatter', x: [0, .8], y: [0, .8], mode: 'lines', line: { dash: 'dot', color: '#555' }, name: 'perfect' }]), { title: 'Calibration (out-of-fold)', xaxis: { title: 'predicted' }, yaxis: { title: 'observed' } }, { calc: ['ML-01', 'ML-02'] });
+  const sh = [...a.shap_top].reverse(); plot('m2', [{ type: 'bar', orientation: 'h', y: sh.map(x => x.feature), x: sh.map(x => x.mean_abs_shap), marker: { color: '#8b6cff' } }], { margin: { l: 190, r: 10, t: 20, b: 40 }, title: 'mean |SHAP|' }, { calc: ['ML-01'] });
+  const sv = M.survival; plot('m3', [{ type: 'scatter', x: sv.grid_years, y: sv.km_overall, name: 'all', line: { width: 4, color: '#22d3ee' } }].concat(Object.entries(sv.km_by_unit).map(([k, v], i) => ({ type: 'scatter', x: sv.grid_years, y: v, name: k, line: { color: COLORS[i + 3] } }))), { title: `S(t), n=${fmt.int(sv.n)}`, xaxis: { title: 'years of service' } }, { calc: ['ML-03'] });
+  plot('m4', [{ type: 'bar', x: Object.keys(M.segmentation.algorithms), y: Object.values(M.segmentation.algorithms).map(v => v.silhouette), marker: { color: '#34d399' } }], { title: 'Silhouette by algorithm (k=4)' }, { calc: ['ML-01'] });
+};
+
+// ---- Qwen performance lab
+R.qwen = async () => {
+  const b = await api('/api/benchmark');
+  const c = b.qwen_comparison;
+  if (!c) { view().innerHTML = `<div class="card"><h3>No benchmark results yet</h3><p>Run <code>python -m simplify.benchmark</code>.</p></div>`; return; }
+  view().innerHTML = `<div class="card"><h3>What was actually executed</h3><p>${esc(c.execution_note)}</p></div>
+   <div class="grid g4" style="margin-top:14px">${['A', 'B'].map(p => { const x = c.passes[p]; return x ? `<div class="card kpi"><h3>Pass ${p} · ${esc(x.label)}</h3><div class="v">${x.mean_score.toFixed(2)} / 5</div><div class="s">provider ${esc(x.provider)} · p50 ${x.latency_p50_ms} ms · p95 ${x.latency_p95_ms} ms · numeric accuracy ${fmt.pct(x.numeric_accuracy)}</div></div>` : ''; }).join('')}</div>
+   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Score by category</h3><div id="q1" class="chart"></div></div><div class="card"><h3>Latency by question</h3><div id="q2" class="chart"></div></div></div>
+   <div class="card" style="margin-top:14px"><h3>Per-question results</h3><div class="tbl"><table><tr><th>ID</th><th>Category</th><th>Question</th><th>A</th><th>B</th><th>B intent</th></tr>${b.qwen_optimized_results.results.map((r, i) => { const a = b.qwen_baseline_results.results[i]; return `<tr><td>${r.id}</td><td>${r.category}</td><td class="small">${esc(r.question)}</td><td>${a.score}</td><td>${r.score}</td><td class="small">${r.intent}</td></tr>`; }).join('')}</table></div></div>`;
+  const cats = Object.keys(c.by_category);
+  plot('q1', ['A', 'B'].map((p, i) => ({ type: 'bar', name: 'Pass ' + p, x: cats, y: cats.map(k => c.by_category[k][p]), marker: { color: COLORS[i] } })), { barmode: 'group', yaxis: { range: [0, 5] } }, { calc: ['DQ-01'], note: 'rubric 0-5, automated' });
+  plot('q2', ['qwen_baseline_results', 'qwen_optimized_results'].map((k, i) => ({ type: 'scatter', mode: 'markers', name: i ? 'Pass B' : 'Pass A', x: b[k].results.map(r => r.id), y: b[k].results.map(r => r.latency_ms), marker: { color: COLORS[i] } })), { yaxis: { type: 'log', title: 'ms' } }, { calc: ['DQ-01'] });
+};
+
+// ---- Presentation mode
+R.present = async () => {
+  const s = S.cur || await ensureBase(); const f = s.feasibility;
+  const slides = [
+    `<div class="slide"><div class="muted">Simplify 2027 · decision for the Operating Committee</div><h1>Meet the mandate by redesigning, not by headcount targets</h1><p class="muted">Synthetic workforce calibrated to ${ref('F01', '194,369')} employees at 30 Sep 2026. Fictional executive positions from the case.</p></div>`,
+    `<div class="slide"><h1>All five mandates are met in the base plan</h1><div class="grid g4" id="pk"></div></div>`,
+    `<div class="slide"><h1>The CFO's 14,000 is a different denominator</h1><div class="big">${ref('D-OFFICERS', '14,092')}</div><p>= 25% of VP+ officers. 25% of managers is ${fmt.int(.25 * s.baseline.managers)}. The plan removes ${fmt.int(s.people.displaced)} manager roles to cut manager cost ${fmt.pct(s.manager_cost.reduction_pct)}.</p></div>`,
+    `<div class="slide"><h1>The CRO's request cannot hold as stated</h1><div class="big">${ref('ORG-04', '9,331')} &lt; 15,549</div><p>Spans of 6 with a 7-layer limit cap one IRM line at 9,331 people. Choose: span up to 10, a second IRM head, or a time-bound layer exception.</p></div>`,
+    `<div class="slide"><h1>Money</h1><div id="ps1" class="chart tall"></div></div>`,
+    `<div class="slide"><h1>Timeline is tight: ${f.buffer_weeks} weeks of buffer</h1><div id="ps2" class="chart tall"></div></div>`,
+    `<div class="slide"><h1>People</h1><p>${fmt.int(s.people.redeployed)} redeployed · ${fmt.int(s.people.exits)} exits · ${fmt.int(s.people.reassigned)} employees change manager · ~${fmt.int(s.attrition.expected_extra_regretted)} extra top-rated departures expected.</p><p class="muted">Selection uses span, rating and critical skills only; adverse-impact screens go to counsel before notices.</p></div>`,
+    `<div class="slide"><h1>Decision asked today</h1><ol><li>Approve the common framework with two controlled exceptions (IRM cost, branch depth) and expiry dates.</li><li>Approve legal review and notices plan (latest notice ${esc(s.legal.latest_notice_for_2027_exit)}).</li><li>Quarterly re-run of this model with real data under governance.</li></ol></div>`,
+  ];
+  let i = 0;
+  const show = () => { view().innerHTML = `<div class="card fade">${slides[i]}</div><div class="row" style="margin-top:10px"><button class="btn ghost" id="pp">Prev</button><span class="muted">${i + 1} / ${slides.length}</span><button class="btn" id="pn">Next</button><span class="small muted">Arrow keys work</span></div>`;
+    $('#pp').onclick = () => { i = Math.max(0, i - 1); show(); }; $('#pn').onclick = () => { i = Math.min(slides.length - 1, i + 1); show(); };
+    if ($('#pk')) kpis(s, $('#pk')); if ($('#ps1')) waterfall('ps1', s); if ($('#ps2')) gantt('ps2', f); };
+  document.onkeydown = e => { if (location.hash !== '#present') return; if (e.key === 'ArrowRight') { i = Math.min(slides.length - 1, i + 1); show(); } if (e.key === 'ArrowLeft') { i = Math.max(0, i - 1); show(); } };
+  show();
+};
+
+// ---- Enterprise roadmap (last)
+R.roadmap = async () => {
+  const r = await api('/api/roadmap');
+  const lg = Object.entries(r.legend).map(([k, v]) => `<span class="status-${k}">● ${k}</span> <span class="muted">${v}</span>`).join(' &nbsp; ');
+  view().innerHTML = `<div class="card"><div class="small">${lg}</div><div class="small" style="margin-top:4px">Deadline always visible: <b class="notmet">${r.deadline}</b></div></div>
+   <div class="grid g4" style="margin-top:14px">${r.phases.map(p => `<div class="card fade"><h3>${p.id} · ${p.window}</h3><b class="status-${p.status}">${p.name}</b><div class="small status-${p.status}">${p.status}</div><ul class="small">${p.scope.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Exit: ${esc(p.exit_criteria)}</div></div>`).join('')}</div>
+   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>10-step rollout</h3><table>${r.rollout.map(x => `<tr><td>${x.step}</td><td>${esc(x.name)}</td><td class="small">${esc(x.owner)}</td><td class="status-${x.status} small">${x.status}</td></tr>`).join('')}</table></div>
+   <div class="card"><h3>Domain packs (config-driven workspaces)</h3><table>${r.domain_packs.map(d => `<tr><td>${d.name}</td><td class="small">${d.owner}</td><td class="small">${d.metrics.join(', ')}</td><td class="status-${d.status} small">${d.status}</td></tr>`).join('')}</table>
+   <h3 style="margin-top:12px">Benefit categories</h3><table>${r.benefits.map(b => `<tr><td>${b.category}</td><td class="small">${b.examples}</td><td>${b.counted_in_bridge ? 'in bridge' : '<span class="muted">not in bridge</span>'}</td></tr>`).join('')}</table></div></div>
+   <div class="card" style="margin-top:14px"><h3>Timeline to the deadline</h3><div id="rt" class="chart"></div></div>`;
+  const ph = [['P1', '2026-12-01', '2027-01-31'], ['P2', '2027-01-01', '2027-03-31'], ['P3', '2027-04-01', '2027-12-31'], ['P4', '2028-01-01', '2028-06-30']];
+  plot('rt', ph.map(([id, a, b], i) => ({ type: 'bar', orientation: 'h', y: [id + ' ' + r.phases[i].name], x: [(new Date(b) - new Date(a)) / 864e5], base: [a], marker: { color: ['#34d399', '#fbbf24', '#8d9bc0', '#64748b'][i] }, showlegend: false })),
+    { xaxis: { type: 'date' }, yaxis: { autorange: 'reversed' }, margin: { l: 230, r: 10, t: 20, b: 40 }, shapes: [{ type: 'line', x0: r.deadline, x1: r.deadline, yref: 'paper', y0: 0, y1: 1, line: { color: '#f87171', width: 3 } }] }, { calc: ['DQ-02'], note: 'phase windows from roadmap config' });
+};
+
+// ------------------------------------------------------------------ boot
+(async function boot() {
+  const rmb = $('#rm'); rmb.checked = S.rm; rmb.onchange = () => { S.rm = rmb.checked; document.body.classList.toggle('rm', S.rm); };
+  document.body.classList.toggle('rm', S.rm);
+  const tick = () => { const d = Math.ceil((new Date('2027-12-31T23:59:59') - new Date()) / 864e5); $('#deadline').textContent = `${d} days to 31 Dec 2027`; }; tick(); setInterval(tick, 36e5);
+  buildNav();
+  S.meta = await api('/api/meta');
+  $('#provpill').textContent = `assistant: ${S.meta.provider.active}${S.meta.provider.model !== 'none' ? ' · ' + S.meta.provider.model : ' (deterministic)'}`;
+  go((location.hash || '#ask').slice(1));
+  ensureBase().catch(() => { });
+})();

@@ -1,0 +1,12 @@
+pandas>=3.0.5
+numpy>=2.5.3
+scipy>=1.18.1
+networkx>=3.7
+scikit-learn>=1.10.0
+lightgbm>=4.7.0
+pyarrow>=26.0.1
+fastapi>=0.166.0
+uvicorn>=0.54.0
+httpx>=0.29.0
+pydantic>=2.13.5
+pytest>=9.1.1

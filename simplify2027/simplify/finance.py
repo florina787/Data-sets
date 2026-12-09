@@ -85,7 +85,10 @@ def summarise(cf: pd.DataFrame, p: dict) -> dict:
     disc = 1 / (1 + r) ** np.arange(len(cf))
     yr = lambda y: cf[cf.index.str.startswith(str(y))]
     invest = float(cf.one_time_cost.sum())
-    pay = np.argmax(cf.cumulative_net.to_numpy() >= 0) if (cf.cumulative_net >= 0).any() else None
+    cum = cf.cumulative_net.to_numpy()
+    neg = np.where(cum < 0)[0]
+    # sustained payback: first month after which cumulative net never falls below zero again
+    pay = (int(neg[-1]) + 1 if len(neg) else 0) if cum[-1] >= 0 else None
     last12 = cf.iloc[-12:]
     return dict(
         in_year_2027_cash=float(yr(2027).benefit_cash.sum()),

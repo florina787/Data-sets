@@ -85,7 +85,7 @@
   "seed": 2027,
   "implementation_delay_weeks": 0
  },
- "runtime_sec": 12.57,
+ "runtime_sec": 10.65,
  "synthetic": true,
  "baseline": {
   "employees": 191842,
@@ -1134,7 +1134,7 @@
   "net_5yr": 8166918189.169428,
   "npv_5yr": 6162683213.779314,
   "roi_5yr": 22.143770605254257,
-  "payback_month": "2027-03",
+  "payback_month": "2027-08",
   "steady_state_annual_net": 2110189075.2413297
  },
  "bridge": [

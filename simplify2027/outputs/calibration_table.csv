@@ -1,0 +1,20 @@
+metric,target,simulated,source,tolerance,abs_gap,within_tolerance,derived_from_reporting_lines
+Headcount,194369.0,194369.0,F01 (Researched),0.0,0.0,True,False
+Managers as share of employees,0.158,0.158,Case fact sheet (Given),0.002,0.0,True,True
+Span 1-3 share of managers,0.34,0.34,Given,0.005,0.0,True,True
+Span 4-7 share,0.37,0.37,Given,0.005,0.0,True,True
+Span 8-14 share,0.22,0.22,Given,0.005,0.0,True,True
+Span 15+ share,0.07,0.07,Given,0.005,0.0,True,True
+Median layer,8.0,8.0,Given,0.0,0.0,True,True
+Maximum layer,16.0,16.0,Given,0.0,0.0,True,True
+Share at layer 10+,0.23,0.23,Given,0.002,0.0,True,True
+Share below layer 7 (layer > 7),0.69,0.69,Given,0.002,0.0,True,True
+VP+ officers share,0.29,0.29,Given,0.002,0.0,True,False
+Officers who manage,0.44,0.4414,Given,0.03,0.0014,True,True
+Median employee pay ($),82044.0,82044.0,F14 (Researched),1.0,0.0,True,False
+Manager mean pay / median (excl. CEO),2.1,2.1,Given,0.01,0.0,True,True
+Women among managers,0.44,0.44,Given,0.01,0.0,True,True
+Manager median age,46.0,46.0,Given,1.0,0.0,True,True
+IC median age,38.0,38.0,Given,1.0,0.0,True,False
+Manager median tenure,11.0,11.0,Given,1.0,0.0,True,True
+IC median tenure,5.0,5.0,Given,1.0,0.0,True,False

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simplify 2027 - Decision Platform</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/vendor/plotly.min.js"></script>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="app">
+  <nav id="nav">
+    <div class="brand"><span>Simplify 2027</span></div>
+    <div class="tag">One situation. Multiple possible futures. Evidence before decisions.</div>
+  </nav>
+  <main>
+    <header>
+      <div class="title" id="ptitle">Ask</div>
+      <span class="pill syn" title="All workforce records are synthetic">SYNTHETIC DATA</span>
+      <span class="pill" id="scnpill">scenario: baseline plan</span>
+      <div class="grow"></div>
+      <span class="pill" id="provpill">assistant: -</span>
+      <span class="pill dead" id="deadline">31 Dec 2027</span>
+      <label class="small muted"><input type="checkbox" id="rm"> reduce motion</label>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
