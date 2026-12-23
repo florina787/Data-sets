@@ -8,10 +8,12 @@ run is blocked on paid Gemini access. Working tool calls are not engineering rea
 
 | Check | Command / evidence | Result |
 |---|---|---|
-| Unit tests | `python3 -m pytest -q` (3 consecutive runs) | **54 passed**, stable |
+| Unit tests | `python3 -m pytest -q` (3 consecutive runs, rechecked 2026-12-23 after the guard fixes) | **58 passed**, stable |
 | Official kit check (kit `40357c9`) against the mock model, at zero cost | `uv run python -m kit check <entry> --env-file local.env --cancel-test` with the gateway on `--upstream` pointed at `tools/mock_gemini.py` | submission.yaml PASS, build PASS (bundle 110 MiB), model PASS, listen PASS, smoke PASS, mcp PASS (5 requests), **cancel PASS ("done within 10 s of the cancel")** |
 | Repository layout | same check | WARN: the entry sits below a git root; it must be its own repository (blocker B3) |
 | Dev-task pipeline, offline | `eval/run.py … --tasks <one structural task> --no-export` with the `lazy` mock | status ok, 7 s. Pre-check found and prepared 1 deliverable path; skeleton checks and 4 release nudges fired; `final_message.md` exported. Score 0 as expected (the mock writes nothing) |
+| Pilot tasks dry run (mock, 2026-12-23) | `eval/run.py … --tasks mv-conveyance-study,heat-rejection-life-cycle-cost` | both environments built; `submission.zip` exported under `files/`; with a $0.05 gateway cap both ended at once with `done` and an honest status (402 passes through the official egress relay, no retry) |
+| Containers cannot bypass the gateway | GET to the Gemini API from a Docker container | 403 PERMISSION_DENIED: no key is injected outside the sandbox proxy |
 | Thought-signature handling | the mock returns 400 when a signature is missing, as real Gemini does; the kit check passed | signatures preserved |
 | Budget guard | `COST_AND_BILLING.md` §9 | all audited properties covered by tests |
 | Earlier real-model run (Hydrogen, free tier) | `BASELINE_REPORT.md` | protocol ok; score 0.000 because of the 20-requests/day quota |
@@ -44,7 +46,7 @@ run is blocked on paid Gemini access. Working tool calls are not engineering rea
 | B3 | The entry must be the root of its own GitHub repository (and this repo is public, GPL-3.0, and must not hold competition data) | Owner's go-ahead to create a private entry repository |
 | B4 | The 17 judge-graded dev tasks need a judge endpoint (Claude Opus 5.5) for local scoring | Paid access, or score the 12 checks-graded tasks only |
 
-## Recommended next experiment
+## Recommended next experiment (protocol: `TWO_TASK_PROTOCOL.md`)
 With a **$15 cap** (gateway `--budget-usd 15` plus `REGIUS_BUDGET_USD`): run 2 checks-graded dev tasks from
 different disciplines on Gemini 4 Hydrogen, once each. That gives the first real score, cost-per-task and
 failure categories, and it decides whether a full model comparison is affordable. It requires the owner

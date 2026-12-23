@@ -300,3 +300,21 @@ def test_old_results_collapse_in_batches_keeping_prefix_stable(monkeypatch):
 def json_text(payload):
   import json
   return json.dumps(payload)
+
+
+def test_budget_refusal_402_is_not_retried(monkeypatch):
+  s = FakeSession("Produce /out/r.csv")
+  script(monkeypatch, [serve.ModelError(402, "local budget exhausted")])
+  out = run(s)
+  assert not any("retry in" in line for line in s.logs)  # a refusal is final: no retry loop
+  assert out.startswith("REGIUS status") and "Missing or empty: /out/r.csv" in out
+
+
+def test_unknown_outcome_is_charged_at_worst_case(monkeypatch):
+  monkeypatch.setenv("REGIUS_BUDGET_USD", "5.0")
+  monkeypatch.setattr(serve, "MODEL", "gemini-4-hydrogen")
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  script(monkeypatch, [serve.ModelError(None, "connection reset"), reply({"text": "ok"})])
+  agent = serve.Regius(s)
+  asyncio.run(agent.solve())
+  assert agent.unknown_calls and agent.budget.spent > 0  # a call that may have been billed is counted

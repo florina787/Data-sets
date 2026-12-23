@@ -11,7 +11,7 @@ gateway (or `kit/model_proxy`) on a machine where the Gemini key is injected by 
 
 Budget (hard cap): with --budget-usd N --ledger FILE the gateway keeps a persistent spend ledger (token counts
 and costs only, no content). Before forwarding a generation request it reserves the request's worst case
-(prompt fully uncached at 1.25x, the request's full output allowance) and refuses with HTTP 429 when
+(prompt fully uncached at 1.25x, the request's full output allowance) and refuses with HTTP 402 when
 spent + reservation would exceed N. After each response it charges the reported usage. List and
 countTokens calls are not charged. A model without a known price is refused while a budget is set.
 
@@ -39,6 +39,10 @@ from budget import CACHE_WRITE_FACTOR, estimate_tokens, price_for  # noqa: E402
 
 DEFAULT_OUTPUT_ALLOWANCE = 65_536  # reserved when a request sets no maxOutputTokens
 
+
+# Reservation estimate: 2 characters per token, deliberately pessimistic (English text and JSON run about
+# 3-4; digits and dense tables lower). The settled cost always uses the API's own token counts.
+RESERVE_CHARS_PER_TOKEN = 2.0
 
 class Ledger:
   """Persistent spend ledger with a hard limit. Thread-safe; records token counts and costs only."""
@@ -88,7 +92,7 @@ class Ledger:
               or DEFAULT_OUTPUT_ALLOWANCE)
     sig = sum(len(part.get("thoughtSignature", "")) for c in req.get("contents", []) or []
               for part in (c.get("parts") or []) if isinstance(part, dict))
-    prompt = estimate_tokens(max(0, len(body) - sig))
+    prompt = int(max(0, len(body) - sig) / RESERVE_CHARS_PER_TOKEN) + 1
     worst = (prompt * p[0] * CACHE_WRITE_FACTOR + out * p[1]) / 1e6
     with self.lock:
       if self.spent + self.reserved + worst > self.limit:
@@ -113,6 +117,7 @@ class Ledger:
       cost = ((prompt - cached) * p[0] * CACHE_WRITE_FACTOR + cached * p[2] + out * p[1]) / 1e6
       if usage is None:  # an answer without usage: keep the worst case to stay safe
         cost = reservation.worst
+    over = cost - reservation.worst if reservation.key and cost > reservation.worst else 0.0
     with self.lock:
       self.reserved -= reservation.worst
       self.data["pending"].pop(reservation.key, None)
@@ -120,6 +125,9 @@ class Ledger:
       self.data["calls"].append({"t": round(time.time()), "model": model, "cost_usd": round(cost, 6),
                                  "prompt": u.get("promptTokenCount"), "cached": u.get("cachedContentTokenCount"),
                                  "output": u.get("candidatesTokenCount"), "thoughts": u.get("thoughtsTokenCount")})
+      if over:  # the estimate was too low: record it, so the overshoot is visible and bounded
+        self.data["calls"][-1]["over_reservation_usd"] = round(over, 6)
+        self.data["over_reservation_usd"] = round(self.data.get("over_reservation_usd", 0.0) + over, 6)
       self._write()
 
   def _write(self) -> None:
@@ -192,7 +200,7 @@ class Gateway(BaseHTTPRequestHandler):
       reservation, reason = LEDGER.reserve(model, body)
       if reservation is None:
         self.log_message("refused: %s", reason)
-        return self._send(429, json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+        return self._send(402, json.dumps({"error": {"code": 402, "status": "LOCAL_BUDGET_EXHAUSTED",
                                                      "message": reason}}).encode())
     headers = {k: v for k, v in self.headers.items() if k.lower() not in DROP}
     req = urllib.request.Request(UPSTREAM + path, body or None, headers, method=self.command)
@@ -244,7 +252,7 @@ class Gateway(BaseHTTPRequestHandler):
       pass
     reservation, reason = LEDGER.reserve(model, body)
     if reservation is None:
-      return self._send(429, json.dumps({"error": {"message": reason}}).encode())
+      return self._send(402, json.dumps({"error": {"code": 402, "message": reason}}).encode())
     try:
       self._chat_inner(body)
     finally:

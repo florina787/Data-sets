@@ -109,13 +109,20 @@ version is the model's job, and the skeleton check enforces when it happens.
 
 | Property | Harness (`entry/budget.py`, `serve.py`) | Local gateway (`tools/gemini_gateway.py`) | Evidence |
 |---|---|---|---|
-| Worst-case reservation before a call | output capped to what the remaining budget affords; refuses below the minimum | prompt + `maxOutputTokens` reserved; 429 before any upstream byte when it would exceed the limit | tests `test_budget*`, `test_budget_refusal_happens_before_any_upstream_call` |
+| Worst-case reservation before a call | output capped to what the remaining budget affords; refuses below the minimum | prompt (pessimistic 2 characters/token) + `maxOutputTokens` reserved; **402** before any upstream byte when it would exceed the limit (402 is not retried; 429 was, for ~10 minutes) | tests `test_budget*`, `test_budget_refusal_happens_before_any_upstream_call` |
 | Unknown outcome (timeout, dropped connection) | charged at worst case (`charge_unknown`) | worst case kept when usage is missing or the stream is incomplete | `test_in_flight…`, `test_client_disconnect_still_settles` |
 | HTTP error answers | not charged (Google does not bill errors) | not charged | `test_upstream_error_is_not_billed` |
 | Cancellation | per-process tally; ends with `done` | a client disconnect keeps reading upstream and settles | official `kit check --cancel-test`: PASS |
 | Restart persistence | **none** (one process per task); the gateway is the persistent backstop | pending reservations written before forwarding; on restart they are charged at worst case | `test_in_flight_call_survives_gateway_crash` |
 | Spend-log integrity | n/a | fsync + atomic replace; an unreadable ledger refuses to start; token counts only, no content or keys | `test_unreadable_ledger_refuses_to_start` |
 | Unpriced model | refuses a budget | refuses under a budget | `test_unpriced*` |
+
+| Estimate too low (actual > reserved) | n/a | the real cost is charged; the excess is recorded as `over_reservation_usd`. The limit can be exceeded only by that excess on calls in flight (one at a time in a sequential run) | `test_overshoot_beyond_reservation_is_recorded` |
+| Repeated calls | refused once the cap is reached | 40 consecutive calls: stops for good, spent ≤ limit | `test_many_calls_never_exceed_the_cap`, `test_budget_refusal_402_is_not_retried` |
+| Paths around the gateway | n/a | task and serve containers get no key (403 from a container, 2026-12-23); only the gateway's requests carry it | manual check |
+
+Absolute ceiling: the Gemini prepaid balance itself. At $0 every request answered 402 (observed
+2026-12-23), with no payment method used for overage and no auto-reload.
 
 Limitation: on the real Stage 2 evaluator the budget is not ours to enforce. These guards protect the
 owner's own development spend only.

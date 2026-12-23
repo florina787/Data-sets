@@ -93,7 +93,7 @@ def test_budget_refusal_happens_before_any_upstream_call(stack):
   ledger.limit = 0.001  # 1000 output tokens alone cost $0.0075
   served = mock.STATE["served"]
   status, body = post(url, REQ)
-  assert status == 429 and b"local budget" in body
+  assert status == 402 and b"local budget" in body
   assert mock.STATE["served"] == served  # nothing reached the model
   assert ledger.spent == 0
 
@@ -164,3 +164,21 @@ def test_mock_rejects_missing_thought_signature():
                       {"role": "user", "parts": [{"functionResponse": {"name": "bash", "response": {}}}]}]}
   _, error = mock.respond_parts(req)
   assert error and "thought_signature" in error
+
+
+def test_overshoot_beyond_reservation_is_recorded(tmp_path):
+  led = gw.Ledger(5.0, str(tmp_path / "l.json"), {})
+  r, _ = led.reserve(MODEL, json.dumps(REQ).encode())
+  led.settle(MODEL, r, {"promptTokenCount": 500000, "candidatesTokenCount": 5000})
+  assert led.data["over_reservation_usd"] > 0 and led.data["calls"][-1]["over_reservation_usd"] > 0
+
+
+def test_many_calls_never_exceed_the_cap(stack):
+  url, ledger, path = stack
+  ledger.limit = 0.02
+  codes = [post(url, REQ)[0] for _ in range(40)]
+  assert settled(ledger, codes.count(200))
+  assert 402 in codes and codes[-1] == 402  # stops for good once the cap is reached
+  saved = json.loads(path.read_text())
+  assert saved["spent_usd"] <= 0.02 + saved.get("over_reservation_usd", 0.0)
+  assert ledger.spent <= 0.02
