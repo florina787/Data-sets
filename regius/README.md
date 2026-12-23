@@ -12,9 +12,10 @@ REGIUS is an agent harness being built for the
 |---|---|
 | Repository audit, rules and requirements | Done: `docs/` |
 | 29-task opportunity map, roadmap | Done (public-safe edition): `research/` |
-| Release Gate (deliverable contract validator) | Implemented and unit-tested (16 tests): `regius/release_gate.py` |
-| Harness (fork of the official `custom-openai` sample) | Not started |
-| Baseline on the dev set | **Blocked**: no sponsored-model access yet (`experiments/BASELINE_REPORT.md`) |
+| Release Gate (deliverable contract validator) | Implemented and unit-tested (16 tests): `regius/release_gate.py` (not yet wired into the harness) |
+| Harness v0 (`entry/`: native Gemini API loop, MCP tools, retries, deadline wrap-up, skeleton and release checks) | Implemented; passes the official `kit check`; 13 unit tests |
+| Smoke run (1 dev task) | Ran end to end; official score 0.000 because the free-tier quota (20 requests/day) ran out (`experiments/BASELINE_REPORT.md`) |
+| Baseline on the dev set | **Blocked**: needs a billed Gemini quota and a judge endpoint |
 | Research register | Not started |
 
 **No benchmark score has been measured yet.** Nothing here claims an improvement.
@@ -25,7 +26,9 @@ REGIUS is an agent harness being built for the
 docs/          audit, competition rules, (later) architecture, safety, compliance
 research/      opportunity map, roadmap, (later) research register
 experiments/   baseline, ablations, regression reports
-regius/        harness code; release_gate.py is standard-library only
+regius/        release_gate.py (standard-library only)
+entry/         the competition entry: submission.yaml, serve.py, taskbridge.py (official, Apache-2.0), LICENSE
+tools/         local development only (gemini_gateway.py); not part of the entry
 tests/         pytest suite on synthetic fixtures (no competition data)
 ```
 

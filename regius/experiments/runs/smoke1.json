@@ -1,0 +1,23 @@
+{
+  "run": "smoke1",
+  "date": "2026-12-23",
+  "harness": "regius/entry v0 (before skeleton check)",
+  "model_api": "google-cloud/gemini-4-hydrogen",
+  "model_route": "local gateway to AI Studio (free tier)",
+  "tasks_revision": "a10b6d1b56534e2b029615b9df903e13d0a20ad7",
+  "judge": null,
+  "tasks": [
+    {
+      "id": "wind-diaphragm-shear",
+      "grading": "checks",
+      "official_score": 0.0,
+      "measured": true,
+      "seconds": 667,
+      "tokens": {"input": 322394, "cache": 253815, "output": 8443},
+      "model_calls_ok": 20,
+      "deliverable_written": false,
+      "failure_category": "model-quota (429 free-tier 20 requests/day)",
+      "harness_defect": "C1: no skeleton deliverable before the model became unavailable"
+    }
+  ]
+}
