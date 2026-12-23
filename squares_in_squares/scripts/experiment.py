@@ -34,13 +34,15 @@ DONOR_ALGOS = {"warm", "adaptive"}
 
 
 def donors_for(n, bank=None):
-    T = structured_table(max(60, n + 1))
-    D = [realise(k, T[k][1]) for k in (n, n + 1)]
-    if bank is not None:
-        D += [P for k in range(n, n + 4) if (P := bank.get(k)) is not None]
-        if (P := bank.get(n - 1)) is not None:
-            D.append(P)
-    return D
+    """Closed forms for n and n + 1; with a bank, also its neighbours and the
+    best border/drop composition of anything stored in it (first in the list)."""
+    if bank is None:
+        T = structured_table(max(60, n + 1))
+        return [realise(k, T[k][1]) for k in (n, n + 1)]
+    seeds = {k: bank.get(k) for k in bank.ns()}
+    T = structured_table(max(60, n + 1), {k: bank.side(k) for k in seeds})
+    D = [realise(k, T[k][1], seeds) for k in (n, n + 1)]
+    return D + [seeds[k] for k in range(n - 1, n + 4) if k in seeds]
 
 
 def run_one(name, algo, n, seed, budget, use_bank):
@@ -50,8 +52,9 @@ def run_one(name, algo, n, seed, budget, use_bank):
     if ck.exists():
         s = pickle.loads(ck.read_bytes())
     else:
-        kw = {"donors": donors_for(n, bank if use_bank else None)} if algo in DONOR_ALGOS else {}
-        init = bank.get(n) if use_bank else None
+        donors = donors_for(n, bank if use_bank else None)
+        kw = {"donors": donors} if algo in DONOR_ALGOS else {}
+        init = donors[0] if use_bank else None
         s = STRATEGIES[algo](n, seed, init=init, **kw)
 
     def save(state):
