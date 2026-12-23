@@ -87,8 +87,30 @@ def to_strings(P):
     return [tuple(repr(float(v) + 0.0) for v in row) for row in P]
 
 
+def as_kaggle_reads(rows):
+    """The decimals the metric sees: the CSV goes through pandas' default float
+    parser, which can be off by a few units in the last place."""
+    import io
+
+    import pandas as pd
+    text = "x,y,angle\n" + "\n".join(",".join(r) for r in rows)
+    return to_strings(pd.read_csv(io.StringIO(text), dtype=float).to_numpy())
+
+
+def certify_submission(rows):
+    """Certify the decimals as written and as Kaggle will read them."""
+    ok, why = certify(rows)
+    if not ok:
+        return ok, why
+    read = as_kaggle_reads(rows)
+    if read == list(rows):
+        return ok, why
+    ok, why = certify(read)
+    return ok, why if ok else why + " after CSV parsing"
+
+
 def certify_array(P):
-    return certify(to_strings(P))
+    return certify_submission(to_strings(P))
 
 
 def exact_side(rows, digits=50):

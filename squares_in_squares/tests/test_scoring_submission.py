@@ -51,7 +51,7 @@ def test_export_refuses_bad_packings(tmp_path):
 @needs_metric
 def test_parity_with_official_metric(tmp_path):
     f = tmp_path / "s.csv"
-    P = packings([1, 2, 5, 10, 11, 27, 28, 40, 65, 66, 122, 331])
+    P = packings([1, 2, 5, 10, 11, 27, 28, 40, 65, 66, 83, 86, 89, 102, 104, 122, 331])
     ours = write_submission(f, P)
     theirs, res = official_results(f, metric)
     assert [res[n][2] for n in P] == ["ok"] * len(P)
@@ -69,6 +69,14 @@ def test_validators_agree_near_contact(tmp_path):
         rows = to_strings(Q)
         sq = [metric.Square(float(x), float(y), float(a), x, y, a) for x, y, a in rows]
         assert certify(rows)[0] == metric.verify_puzzle(sq)[0] == (e > 0)
+
+
+def test_certificate_covers_pandas_rounding():
+    """Regression: contacts valid as written were lost in pandas' float parser."""
+    from sis.validate import as_kaggle_reads, certify, to_strings
+    for P in packings([83, 86, 89, 102, 104]).values():
+        rows = to_strings(P)
+        assert certify(rows)[0] and certify(as_kaggle_reads(rows))[0]
 
 
 def test_bank_keeps_only_improvements(tmp_path):

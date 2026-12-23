@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .geometry import normalize_angles
-from .validate import certify, exact_side, make_certified, to_strings
+from .validate import certify_submission, exact_side, make_certified, to_strings
 
 
 class Bank:
@@ -66,7 +66,7 @@ class Bank:
         for n in self.ns():
             r = self.record(n)
             text = to_strings(r["squares"])
-            ok, why = certify(text)
+            ok, why = certify_submission(text)
             if len(text) != n or r["n"] != n:
                 bad[n] = "wrong count"
             elif not ok:

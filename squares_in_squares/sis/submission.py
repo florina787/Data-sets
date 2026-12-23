@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from .score import total_score
-from .validate import certify, exact_side, to_strings
+from .validate import as_kaggle_reads, certify_submission, exact_side, to_strings
 
 HEADER = ["id", "n", "square_id", "x", "y", "angle"]
 
@@ -20,10 +20,10 @@ def write_submission(path, packings):
         if len(P) != n:
             raise ValueError(f"n={n}: packing has {len(P)} squares")
         text = to_strings(P)
-        ok, why = certify(text)
+        ok, why = certify_submission(text)
         if not ok:
             raise ValueError(f"n={n}: not certified ({why})")
-        sides[n] = float(exact_side(text))
+        sides[n] = float(exact_side(as_kaggle_reads(text)))
         for sid, r in enumerate(text):
             rows.append([k, n, sid, *r])
             k += 1

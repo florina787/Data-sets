@@ -5,6 +5,7 @@ official metric. This never contacts Kaggle.
 """
 import argparse
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -16,14 +17,27 @@ from sis.submission import official_results, write_submission  # noqa: E402
 from sis.validate import make_certified  # noqa: E402
 
 
+def _build(job):
+    n, recipe, seeds = job
+    return n, make_certified(realise(n, recipe, seeds))[0]
+
+
+def _seed_ids(recipe):
+    """Bank entries a recipe refers to."""
+    if recipe[0] == "seed":
+        return {recipe[1]}
+    return _seed_ids(recipe[-1]) if recipe[0] in ("drop", "border") else set()
+
+
 def best_packings(bank, own_only=True):
     seeds = {n: bank.get(n) for n in bank.ns() if not own_only or bank.record(n)["origin"] == "own"}
     T = structured_table(N_MAX, {n: bank.side(n) for n in seeds})
-    out = {}
-    for n in range(1, N_MAX + 1):
-        out[n], eps = make_certified(realise(n, T[n][1], seeds))
-        if out[n] is None:
-            raise RuntimeError(f"n={n}: recipe did not certify")
+    jobs = [(n, T[n][1], {k: seeds[k] for k in _seed_ids(T[n][1])}) for n in range(N_MAX, 0, -1)]
+    with ProcessPoolExecutor() as ex:
+        out = dict(ex.map(_build, jobs, chunksize=4))
+    bad = [n for n in out if out[n] is None]
+    if bad:
+        raise RuntimeError(f"recipes did not certify: {bad}")
     return out
 
 

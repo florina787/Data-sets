@@ -1,0 +1,53 @@
+# Benchmarks (2026-12-23)
+
+Machine: 4 cores, no GPU. Raw runs: `results/bench50.jsonl` (432) and `results/focus.jsonl` (24);
+generated tables: `results/bench50_report.md`. Published record sides are used only in the
+comparison column. No search reads them, and no published coordinates were used.
+
+## Design
+
+The 16 values of n up to 50 where some known packing beats the plain grid, 9 strategies, 3 seeds,
+10 s per run on one core. For the other 34 values the best known side is the grid's.
+`warm` and `adaptive` also start from our closed forms; the other searches start from random
+positions, so the comparison favours those two by design.
+
+## Result
+
+* All 456 final packings passed the exact certificate.
+* Best known side reached (within 1e-7) for 13 of 16: 5, 10, 11, 17, 18, 19, 26, 27, 28, 37, 38, 40, 50.
+* After a focused run (45 s, 4 seeds, 2 strategies), the remaining excess in side is
+  0.0005 at n = 29, 0.0089 at n = 39 and 0.0100 at n = 41.
+
+| Strategy | Sum of median scores | Runs reaching the best known side |
+|---|---|---|
+| warm | 1.8782 | 26/48 |
+| adaptive | 1.8822 | 25/48 |
+| hybrid (basin hopping) | 1.9092 | 15/48 |
+| structured (closed form + polish) | 1.9231 | 18/48 |
+| symmetric | 1.9388 | 11/48 |
+| evolution | 1.9500 | 14/48 |
+| annealing, adaptive cooling | 1.9698 | 11/48 |
+| annealing, geometric cooling | 1.9850 | 11/48 |
+| random multi-start | 2.0217 | 9/48 |
+
+Three seeds separate the top from the bottom of this table, not neighbours. No strategy wins
+everywhere: adaptive annealing was the most reliable on n = 26, and symmetric search did well on 50.
+
+## All 1,000 puzzles
+
+| Range | Grid | Closed forms | Closed forms + bank | Best known |
+|---|---|---|---|---|
+| 1-50 | 4.9927 | 4.2534 | 4.1694 | 4.1663 |
+| 51-300 | 9.9329 | 7.8728 | 7.8728 | 7.6078 |
+| 301-1000 | 14.0121 | 11.0132 | 11.0132 | 10.2477 |
+| **Total** | **28.9377** | **23.1395** | **23.0554** | **22.0218** |
+
+The full export scores 23.055408369608 locally and 23.055408369608 with the official metric
+(version 20), with no puzzle rejected.
+
+## A precision bug the official check caught
+
+The first export scored 23.055 locally but 24.287 officially: 114 puzzles were rejected. The packings
+were valid as written, but pandas' default float parser is off by a few units in the last place, which
+broke exact contacts. `certify_submission` now certifies both the written decimals and the decimals
+pandas returns. A regression test covers it.
