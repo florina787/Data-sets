@@ -2,8 +2,8 @@
 
 ## Position
 
-Own packings only: 23.0554. Leader: 22.0224. Published merges: about 22.055.
-The remaining 1.03 splits as follows.
+Own packings only: 23.0199 (23.0554 before the n = 51-120 search). Leader: 22.0224. Published merges: about 22.055.
+The gap of 1.03 before that search split as follows.
 
 | n | gap | | place in the block k^2 < n <= (k+1)^2 | gap |
 |---|---|---|---|---|
@@ -12,13 +12,13 @@ The remaining 1.03 splits as follows.
 | 301-1000 | 0.766 | | third fifth | 0.396 |
 | | | | last two fifths | 0.001 |
 
-So searching the last 40% of each block is wasted effort. The largest single-n gaps are at
-n = 54, 55, 69, 70, 71 and 87, where the search that worked up to 50 has not been run yet.
+So searching the last 40% of each block is wasted effort. The largest single-n gaps were
+at n = 54, 55, 69, 70, 71 and 87; 69, 70, 71 and 87 have since shrunk.
 
 ## To 17 January 2027 (milestone 1, winner only)
 
-1. **n = 51-120, first 60% of each block.** Run `adaptive` with the bank, 1-5 minutes per n. Every gain
-   also lifts larger n through the border rule.
+1. **n = 51-120: done once.** Closed 0.035 of a 0.092 gap; 0.057 remains. It did not lift larger n, so the
+   0.77 above n = 300 needs its own constructions (items 3 and 4), which now come first.
 2. **Polish closed forms for all n.** One SLP pass took n = 19 from 4.914 to 4.886, the best known side.
 3. **Leaning bands.** Generalise the 45 degree band to other tilts and thickness, then relax. Published
    work and forum posts point to thick corner-to-corner bands with several angles for n > 300.
@@ -28,7 +28,7 @@ n = 54, 55, 69, 70, 71 and 87, where the search that worked up to 50 has not bee
    and quench only the disturbed region at large n.
 6. **Free compute.** Kaggle CPU notebooks can multiply throughput at no cost, once the account has entered.
 
-**Honest odds.** Winning this milestone from our own packings alone is unlikely: it needs 1.03 points in 25
+**Honest odds.** Winning this milestone from our own packings alone is unlikely: it needs about 1.0 points in 25
 days against teams improving by thousandths. If the host confirms that published packings may be used,
 the gap to close drops to about 0.033, still requiring results nobody has published.
 

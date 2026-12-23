@@ -51,3 +51,20 @@ The first export scored 23.055 locally but 24.287 officially: 114 puzzles were r
 were valid as written, but pandas' default float parser is off by a few units in the last place, which
 broke exact contacts. `certify_submission` now certifies both the written decimals and the decimals
 pandas returns. A regression test covers it.
+
+## n = 51-120 search (later the same day)
+
+`adaptive`, starting from bank compositions. Pass 1: 45 sizes, 60 s, one seed (44 finished; n = 51 hung in
+the LP solver, since fixed with a per-solve time limit). Pass 2: the 23 sizes still above the best known side,
+120 s, two seeds. Published sides were used to choose those 23 sizes, not inside the search.
+
+| Range | Before | After | Best known |
+|---|---|---|---|
+| 51-120 | 2.9640 | 2.9286 | 2.8717 |
+| 1-1000 | 23.0554 | 23.0199 | 22.0218 |
+
+* 23 of the 45 searched sizes are now at the best known side (n = 53 was added in pass 2).
+* The full export scores 23.019919119499 on the official metric, with no puzzle rejected.
+* Still furthest off in side: n = 54 (0.055), 55 (0.054), 102 (0.051), 108 (0.045).
+* n = 54 and 55 did not improve in pass 2, so they need a different start, not more of the same.
+* No puzzle above n = 120 improved through the border rule: wide bands already beat bordered small packings there.
