@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+# Competition data must never be committed (public repository)
+data/
+.private/
