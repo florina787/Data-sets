@@ -50,6 +50,7 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
     i, j = close_pairs(Q, SQRT2 + 4 * r)
     viol = _violation(Q, L, i, j)
     merit = L + w_el * viol
+    failures, lp_limit = 0, 1.0 + n / 50
     for _ in range(max_iter):
         if t_end and time.time() > t_end:
             break
@@ -111,10 +112,13 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
         bnd[3 * n] = (-4.0, 4.0)
         bnd[3 * n + 1] = (0.0, np.inf)
         res = linprog(cost, A_ub=A, b_ub=np.concatenate(rhs), bounds=bnd, method="highs",
-                      options=dict(primal_feasibility_tolerance=1e-10, dual_feasibility_tolerance=1e-9))
-        if res.x is None:
+                      options=dict(primal_feasibility_tolerance=1e-10, dual_feasibility_tolerance=1e-9,
+                                   time_limit=lp_limit))
+        if res.x is None or res.status != 0:
+            # HiGHS can cycle forever on degenerate steps, hence the time limit.
+            failures += 1
             r *= 0.25
-            if r < 1e-15:
+            if r < 1e-15 or failures >= 3:
                 break
             continue
         z = res.x
