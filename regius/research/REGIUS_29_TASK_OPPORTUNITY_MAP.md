@@ -47,8 +47,8 @@ connectivity, feasibility) come before any partial credit.
 | `data-center-site-model` | Civil | checks | `…/submission/model.ifc` | Site layout under prose-only requirements; network routing; noise model; IFC written as raw STEP text with no BIM library |
 
 ### F3 — Records review → engineering determination memo (14 tasks)
-`rubric`; a Word document at a **named path**, judged by an LLM against an expert rubric (10–48
-criteria per task) together with the final message. Most run with local MCP app servers (mail,
+`rubric`; a Word document at a **named path**, judged by an LLM against an expert rubric
+together with the final message. Most run with local MCP app servers (mail,
 calendar, spreadsheets, document store, case tracking, project management). Several also require
 **actions in those systems** (log an item, record a decision, close a case, open a work package).
 
