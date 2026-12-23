@@ -50,7 +50,7 @@ No task files, graders or kit grading code were changed.
 
 | Requirement | State | Needed from the owner |
 |---|---|---|
-| Model quota | **Blocking.** Free tier allows 20 requests per day per model; one task likely needs well over 100 (the smoke run used 20 on evidence alone) | Enable billing on the key's Google Cloud project (pay-as-you-go tier), or provide Vertex AI access |
+| Model quota | **Blocking** (see `COST_AND_BILLING.md`: Cloud free-trial credit cannot pay for the Gemini API). Free tier allows 20 requests per day per model; one task likely needs well over 100 (the smoke run used 20 on evidence alone) | Enable billing on the key's Google Cloud project (pay-as-you-go tier), or provide Vertex AI access |
 | Gemini 3.8 Flash | 503 "high demand" and up to 69 s latency during testing | Retry later; compare once quota allows |
 | Judge for rubric and checks-judge tasks (17 of 29) | Not configured | `JUDGE_BASE_URL` and `JUDGE_API_KEY` for an OpenAI-compatible Claude Opus 5.5 endpoint, or accept checks-only (12 tasks) dev scores |
 | Machine | 4 CPU / 15 GB; tasks run one at a time | 29 × up to 6 h is about a week serially; a larger machine or parallel trials would shorten it |

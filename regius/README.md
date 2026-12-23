@@ -13,7 +13,8 @@ REGIUS is an agent harness being built for the
 | Repository audit, rules and requirements | Done: `docs/` |
 | 29-task opportunity map, roadmap | Done (public-safe edition): `research/` |
 | Release Gate (deliverable contract validator) | Implemented and unit-tested (16 tests): `regius/release_gate.py` (not yet wired into the harness) |
-| Harness v0 (`entry/`: native Gemini API loop, MCP tools, retries, deadline wrap-up, skeleton and release checks) | Implemented; passes the official `kit check`; 13 unit tests |
+| Harness v0 (`entry/`: native Gemini API loop, MCP tools, retries, deadline wrap-up, pre-model deliverable preparation, skeleton and release checks, cost guard, batched context collapsing) | Implemented; the official `kit check` passed before the cost guard was added; 19 harness + 9 budget unit tests |
+| Cost and billing analysis | `experiments/COST_AND_BILLING.md` (estimates; no paid run yet) |
 | Smoke run (1 dev task) | Ran end to end; official score 0.000 because the free-tier quota (20 requests/day) ran out (`experiments/BASELINE_REPORT.md`) |
 | Baseline on the dev set | **Blocked**: needs a billed Gemini quota and a judge endpoint |
 | Research register | Not started |

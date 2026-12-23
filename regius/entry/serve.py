@@ -22,6 +22,7 @@ import urllib.request
 from typing import Any
 
 import taskbridge
+from budget import Budget, BudgetError, estimate_tokens
 
 MODEL = os.environ["MODEL_NAME"]
 BASE = (os.environ.get("GOOGLE_GEMINI_BASE_URL") or "https://generativelanguage.googleapis.com").rstrip("/")
@@ -29,12 +30,22 @@ KEY = os.environ.get("GEMINI_API_KEY", "")
 THINKING = os.environ.get("REGIUS_THINKING_LEVEL", "high")
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
 WRAP_UP_SEC = 300          # ask for the summary this long before the limit
-RESULT_CHARS = 20_000      # a longer tool result loses its middle
+RESULT_CHARS = int(os.environ.get("REGIUS_RESULT_CHARS", "12000"))  # a longer tool result loses its middle
 CUT_KEEP = 1_500           # what an old tool result keeps once the context is full
 RETRY_WAITS = (5, 15, 30, 60, 120, 120, 240)
 MAX_NUDGES = 4
 MAX_MCP_TOOLS = 120
-SKELETON_AFTER_CALLS = 6   # model calls allowed before every named deliverable must exist on disk
+SKELETON_AFTER_CALLS = int(os.environ.get("REGIUS_SKELETON_AFTER_CALLS", "3"))  # then every named deliverable must exist
+SKELETON_RECHECK = 5       # re-check this often (in model calls) until the skeleton exists
+SKELETON_REMINDERS = 3
+MASK_EVERY = int(os.environ.get("REGIUS_MASK_EVERY", "12"))  # collapse old tool results every N calls (0: never)
+MASK_KEEP_RECENT = 6       # tool-result turns kept whole when collapsing
+MASK_KEEP_CHARS = 600      # what a collapsed result keeps
+MASK_MARK = "characters of this older result hidden to save context"
+PROTECT_AT = 0.60          # budget share at which REGIUS switches to PROTECT (finish and verify)
+WRAP_BUDGET_AT = 0.85      # budget share at which REGIUS asks for the final summary
+MIN_WORK_OUTPUT = 4_000    # below this affordable output allowance, only a summary call is made
+MIN_SUMMARY_OUTPUT = 1_000
 CONTEXT_FULL = re.compile(r"token count|too long|exceeds the maximum|context", re.I)
 
 SYSTEM = """You are REGIUS, an engineering intelligence and verification system, working on an \
@@ -62,6 +73,11 @@ required, rebuild it last from the final files and list its contents.
 6. RELEASE. Reply without calling a tool only when every deliverable exists and is verified: give a short \
 summary of each deliverable, its path and the key results, and state any assumption or unresolved issue.
 
+Keep context small: search and read large files with targeted commands (grep, sed -n, head, python \
+summaries) instead of dumping them whole; write extracted text to files under /tmp/regius and search those. \
+Record key findings (authoritative sources, values with their source, decisions) in /tmp/regius/notes.md as \
+you go: older tool results are collapsed during long runs, and the notes file is your memory.
+
 Never invent evidence, code clauses or values; if information is missing, state the assumption you made and \
 why. Do not stop to ask questions — nobody will answer; make a reasoned, documented choice.{mcp}"""
 
@@ -72,6 +88,14 @@ record, file, update or look up something in an application; an action the task 
 actually perform it with the tool."""
 
 WRAP_UP = "Time is almost up. Do not start new work. Reply now, without calling a tool, with your summary."
+WRAP_UP_BUDGET = ("The cost budget is almost used up. Do not start new work. Reply now, without calling a tool, "
+                  "with your summary of each deliverable and its state.")
+PROTECT = ("REGIUS budget guard: {pct:.0f}% of the cost budget is used. Switch to PROTECT mode now: stop exploring, "
+           "bring every required deliverable to a complete, verified state at its exact path, then summarise.")
+
+
+class BudgetExhausted(Exception):
+  pass
 
 DELIVERABLE = re.compile(
     r"(?<![\w.])((?:/[\w.\-]+)+/[\w.\-]+\.(?:zip|csv|xlsx|xlsm|docx|md|json|pdf|ifc|dxf|py|txt|png|svg|html|yaml|yml))\b")
@@ -157,6 +181,8 @@ class Regius:
     self.calls = 0
     self.tokens = [0, 0]
     self.started = time.monotonic()
+    self.budget: Budget | None = None
+    self.last_prompt = (0, 0)  # (tokens reported, request characters) of the last call
 
   async def log(self, text: str) -> None:
     await self.session.log(f"[REGIUS] {text}")
@@ -222,6 +248,45 @@ class Regius:
       return []
     return [line for line in r.get("output", "").splitlines() if line.strip()]
 
+  async def prepare(self) -> str:
+    """Before any model call: create the folders of the named deliverables and check they are writable.
+
+    Writes no deliverable content: a placeholder written by the harness would hold no engineering result.
+    Returns a short note for the model, or "" when the task names no deliverable path.
+    """
+    paths = self.deliverables()
+    if not paths:
+      return ""
+    folders = sorted({os.path.dirname(p) for p in paths})
+    test = " ".join(shlex.quote(f) for f in folders)
+    cmd = (f"for d in {test}; do mkdir -p \"$d\" 2>/dev/null && touch \"$d/.regius_write_test\" 2>/dev/null "
+           f"&& rm -f \"$d/.regius_write_test\" || echo \"$d\"; done")
+    try:
+      r = await self.session.exec(cmd, 30)
+      bad = [line for line in r.get("output", "").splitlines() if line.strip()]
+    except taskbridge.TaskError as exc:
+      await self.log(f"prepare: could not check deliverable folders: {exc}")
+      return ""
+    await self.log(f"prepare: {len(paths)} deliverable path(s); {len(folders) - len(bad)} folder(s) ready, "
+                   f"{len(bad)} not writable")
+    note = ("REGIUS pre-check: the task names these deliverables: " + ", ".join(paths)
+            + f". Their folders exist and are writable. Create each file early (within your first "
+            f"{SKELETON_AFTER_CALLS} steps), then improve it in place.")
+    if bad:
+      note += " NOT writable: " + ", ".join(bad) + "."
+    return note
+
+  def _request_chars(self, payload: dict[str, Any]) -> int:
+    text = json.dumps(payload)
+    signatures = sum(len(p.get("thoughtSignature", "")) for c in self.contents for p in c.get("parts", []))
+    return len(text) - signatures
+
+  def _prompt_estimate(self, chars: int) -> int:
+    tokens, last_chars = self.last_prompt
+    if tokens:
+      return tokens + estimate_tokens(max(0, chars - last_chars))
+    return estimate_tokens(chars)
+
   # ---------- model ----------
   async def call_model(self, wrap_up: bool) -> dict[str, Any]:
     payload: dict[str, Any] = {
@@ -233,12 +298,22 @@ class Regius:
     }
     if THINKING:
       payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": THINKING}
+    chars = self._request_chars(payload)
+    if self.budget is not None and self.budget.limit is not None:
+      prompt = self._prompt_estimate(chars)
+      allowed = self.budget.affordable_output(prompt, MAX_OUTPUT_TOKENS)
+      if allowed < (MIN_SUMMARY_OUTPUT if wrap_up else MIN_WORK_OUTPUT):
+        raise BudgetExhausted(f"next call could cost up to ${self.budget.worst_case(prompt, MAX_OUTPUT_TOKENS):.3f}; "
+                              f"{self.budget.summary()}")
+      payload["generationConfig"]["maxOutputTokens"] = allowed
     waits = iter(RETRY_WAITS)
     while True:
       left = self.session.time_left()
       budget = 1700.0 if left is None else max(30.0, min(1700.0, left - (0 if wrap_up else WRAP_UP_SEC)))
       try:
-        return await asyncio.wait_for(asyncio.to_thread(_post, payload, budget), budget + 10)
+        data = await asyncio.wait_for(asyncio.to_thread(_post, payload, budget), budget + 10)
+        self.last_prompt = (int((data.get("usageMetadata") or {}).get("promptTokenCount", 0) or 0), chars)
+        return data
       except asyncio.TimeoutError:
         raise ModelError(None, "call ran into the wrap-up deadline") from None
       except ModelError as exc:
@@ -267,29 +342,77 @@ class Regius:
       r["result"] = r["result"][:CUT_KEEP] + "\n[... cut to save context; run the tool again if needed]"
     return bool(long)
 
+  def mask_old_results(self) -> int:
+    """Collapses long tool results older than the newest MASK_KEEP_RECENT tool turns.
+
+    Done in batches (every MASK_EVERY calls), not every call, so the unchanged conversation prefix
+    stays eligible for implicit prompt caching between batches.
+    """
+    turns = [c for c in self.contents
+             if c.get("role") == "user" and any("functionResponse" in p for p in c.get("parts", []))]
+    n = 0
+    for c in turns[:-MASK_KEEP_RECENT] if MASK_KEEP_RECENT else turns:
+      for p in c["parts"]:
+        r = p.get("functionResponse", {}).get("response")
+        text = r.get("result") if isinstance(r, dict) else None
+        if isinstance(text, str) and len(text) > 2 * MASK_KEEP_CHARS and MASK_MARK not in text:
+          r["result"] = (text[:MASK_KEEP_CHARS] + f"\n[... {len(text) - MASK_KEEP_CHARS} {MASK_MARK}; "
+                         "rerun the tool or check /tmp/regius/notes.md if you need them]")
+          n += 1
+    return n
+
   async def report_usage(self, data: dict[str, Any]) -> None:
     u = data.get("usageMetadata") or {}
     out = int(u.get("candidatesTokenCount", 0)) + int(u.get("thoughtsTokenCount", 0))
     inp = int(u.get("promptTokenCount", 0))
+    if self.budget is not None:
+      self.budget.charge(u)
     self.tokens[0] += inp
     self.tokens[1] += out
     await self.session.usage(MODEL, inp, out, int(u.get("cachedContentTokenCount", 0)))
 
   # ---------- main loop ----------
   async def solve(self) -> str:
+    try:
+      self.budget = Budget.from_env(MODEL)
+    except BudgetError as exc:
+      await self.log(f"budget configuration refused: {exc}")
+      return f"REGIUS did not start: {exc}"
+    note = await self.prepare()
     has_mcp = await self.connect_mcp()
     self.system = SYSTEM.format(workdir=self.session.workdir, mcp=MCP_NOTE if has_mcp else "")
     paths = self.deliverables()
-    await self.log(f"model={MODEL} tools={len(self.tools)} deliverable paths named in task={len(paths)}")
-    self.contents = [{"role": "user", "parts": [{"text": self.session.instruction}]}]
-    nudges, skeleton_checked = 0, False
+    await self.log(f"model={MODEL} tools={len(self.tools)} deliverable paths named in task={len(paths)} "
+                   f"budget: {self.budget.summary()}")
+    first = [{"text": self.session.instruction}] + ([{"text": note}] if note else [])
+    self.contents = [{"role": "user", "parts": first}]
+    nudges, skeleton_ok, reminders, protected = 0, not paths, 0, False
     while True:
       left = self.session.time_left()
-      wrap_up = left is not None and left < WRAP_UP_SEC
-      if wrap_up and self.contents[-1]["parts"][-1].get("text") != WRAP_UP:
-        self.contents.append({"role": "user", "parts": [{"text": WRAP_UP}]})
+      out_of_time = left is not None and left < WRAP_UP_SEC
+      out_of_budget = self.budget.limit is not None and self.budget.fraction_used() >= WRAP_BUDGET_AT
+      wrap_up = out_of_time or out_of_budget
+      ask = WRAP_UP if out_of_time else WRAP_UP_BUDGET
+      if wrap_up and self.contents[-1]["parts"][-1].get("text") not in (WRAP_UP, WRAP_UP_BUDGET):
+        self.contents.append({"role": "user", "parts": [{"text": ask}]})
       try:
         data = await self.call_model(wrap_up)
+      except BudgetExhausted as exc:
+        if not wrap_up:  # one cheaper summary call, if the budget allows it
+          self.contents.append({"role": "user", "parts": [{"text": WRAP_UP_BUDGET}]})
+          try:
+            data = await self.call_model(True)
+          except (BudgetExhausted, ModelError):
+            data = None
+          if data is not None:
+            self.calls += 1
+            await self.report_usage(data)
+            parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            if text.strip():
+              self.session.final_message = text
+        await self.log(f"budget stop: {exc}")
+        return self.session.final_message or f"REGIUS stopped at its cost budget ({self.budget.summary()})."
       except ModelError as exc:
         await self.log(f"model unavailable: {exc}")
         return self.session.final_message or f"REGIUS stopped: the model call failed ({str(exc)[:200]})."
@@ -306,13 +429,16 @@ class Regius:
       if parts:
         self.contents.append(content)  # returned unchanged: keeps thought signatures
       if wrap_up:
-        return self.session.final_message or "REGIUS ran out of time."
+        await self.log(f"wrap-up ({'time' if out_of_time else 'budget'}): {self.calls} model calls, "
+                       f"{self.budget.summary()}")
+        return self.session.final_message or "REGIUS ran out of time or budget."
       if not calls:
         cut = cand.get("finishReason") == "MAX_TOKENS"
         missing = [] if cut else await self.missing()
         if not cut and not missing and text.strip():
           await self.log(f"release: {len(paths)} named deliverables present; {self.calls} model calls, "
-                         f"tokens in/out {self.tokens[0]}/{self.tokens[1]}, {time.monotonic() - self.started:.0f} s")
+                         f"tokens in/out {self.tokens[0]}/{self.tokens[1]}, {time.monotonic() - self.started:.0f} s, "
+                         f"{self.budget.summary()}")
           return self.session.final_message
         if nudges >= MAX_NUDGES:
           await self.log(f"release with defects after {nudges} nudges; missing: {missing}")
@@ -339,16 +465,26 @@ class Regius:
         responses.append({"functionResponse": response})
       if left is not None:
         responses[-1]["functionResponse"]["response"]["minutes_left"] = int(self.session.time_left() // 60)
-      if not skeleton_checked and self.calls >= SKELETON_AFTER_CALLS:
-        skeleton_checked = True
+      due = self.calls >= SKELETON_AFTER_CALLS and (self.calls - SKELETON_AFTER_CALLS) % SKELETON_RECHECK == 0
+      if not skeleton_ok and due and reminders < SKELETON_REMINDERS:
         missing = await self.missing()
+        skeleton_ok = not missing
         if missing:
-          await self.log(f"skeleton check: {len(missing)} named deliverable(s) not on disk yet")
+          reminders += 1
+          await self.log(f"skeleton check {reminders}: {len(missing)} named deliverable(s) not on disk yet")
           responses.append({"text": "REGIUS skeleton check: these required deliverables do not exist yet: "
                             + ", ".join(missing) + ". Before further analysis, create each one now at that exact "
                             "path in the required format (placeholder content is acceptable for now; replace it "
                             "before release), so that a valid file exists if time or the model runs out."})
+      if (not protected and self.budget.limit is not None and self.budget.fraction_used() >= PROTECT_AT):
+        protected = True
+        await self.log(f"PROTECT mode: {self.budget.summary()}")
+        responses.append({"text": PROTECT.format(pct=100 * self.budget.fraction_used())})
       self.contents.append({"role": "user", "parts": responses})
+      if MASK_EVERY and self.calls % MASK_EVERY == 0:
+        n = self.mask_old_results()
+        if n:
+          await self.log(f"context: collapsed {n} older tool result(s)")
 
 
 async def solve(session: taskbridge.Session) -> str:

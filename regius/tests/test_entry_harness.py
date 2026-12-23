@@ -29,6 +29,7 @@ class FakeSession:
     self.logs = []
     self.usages = []
     self._left = time_left
+    self.events = []
 
   def time_left(self):
     return self._left
@@ -40,6 +41,9 @@ class FakeSession:
     self.usages.append(args)
 
   async def exec(self, command, timeout_sec=120):
+    self.events.append(("exec", command.split()[0:3]))
+    if command.startswith("for d in "):  # the harness's pre-model folder preparation
+      return {"exit_code": 0, "output": ""}
     if command.startswith("for p in "):  # the harness's existence check
       names = command[len("for p in "):].split("; do")[0].split()
       missing = [n.strip("'") for n in names if not self.files.get(n.strip("'"))]
@@ -195,3 +199,102 @@ def test_clip_keeps_both_ends():
   text = "A" * 30000 + "Z"
   out = serve.clip(text, 100)
   assert out.startswith("A") and out.endswith("Z") and "characters cut" in out
+
+
+# ---------- cost guard, skeleton preparation and context collapsing ----------
+
+def usage_reply(*parts, prompt=100_000, cached=0, out=2_000):
+  r = reply(*parts)
+  r["usageMetadata"] = {"promptTokenCount": prompt, "cachedContentTokenCount": cached, "candidatesTokenCount": out}
+  return r
+
+
+def test_folders_prepared_before_first_model_call(monkeypatch):
+  s = FakeSession("Produce /out/pkg/submission.zip", files={"/out/pkg/submission.zip": "x"})
+  seen = []
+
+  def fake_post(payload, timeout):
+    s.events.append(("model",))
+    seen.append(copy.deepcopy(payload))
+    return reply({"text": "ok"})
+
+  monkeypatch.setattr(serve, "_post", fake_post)
+  run(s)
+  kinds = [e[0] if e[0] == "model" else e[1][1] for e in s.events]
+  assert kinds.index("d") < kinds.index("model")  # "for d in ..." ran before any model call
+  note = seen[0]["contents"][0]["parts"][1]["text"]
+  assert "REGIUS pre-check" in note and "/out/pkg/submission.zip" in note
+
+
+def test_skeleton_reminders_repeat_until_file_exists(monkeypatch):
+  s = FakeSession("Produce /out/result.csv")
+  seen = []
+  n = serve.SKELETON_AFTER_CALLS + serve.SKELETON_RECHECK
+  replies = [reply(call("bash", command="ls")) for _ in range(n)]
+  replies += [reply(call("bash", command="make /out/result.csv")), reply({"text": "finished"})]
+  script(monkeypatch, replies, seen)
+  assert run(s) == "finished"
+  reminders = [line for line in s.logs if "skeleton check" in line]
+  assert len(reminders) == 2
+
+
+def test_budget_protect_then_stop_never_exceeds_limit(monkeypatch):
+  monkeypatch.setenv("REGIUS_BUDGET_USD", "1.0")
+  monkeypatch.setattr(serve, "MODEL", "gemini-4-hydrogen")
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  seen = []
+  script(monkeypatch, [usage_reply(call("bash", command="ls")) for _ in range(10)], seen)
+  agent = serve.Regius(s)
+  result = asyncio.run(agent.solve())
+  assert agent.budget.spent <= 1.0
+  assert any("PROTECT mode" in line for line in s.logs)
+  assert any("budget stop" in line for line in s.logs)
+  assert any("PROTECT mode now" in p.get("text", "") for c in seen[-1]["contents"] for p in c["parts"])
+  limits = [p["generationConfig"]["maxOutputTokens"] for p in seen]
+  assert limits[-1] < serve.MAX_OUTPUT_TOKENS  # the output allowance shrinks to what the budget allows
+  assert "budget" in result or result == ""
+
+
+def test_budget_refuses_model_without_price(monkeypatch):
+  monkeypatch.setenv("REGIUS_BUDGET_USD", "5")
+  monkeypatch.setattr(serve, "MODEL", "some-unpriced-model")
+  s = FakeSession("Produce /out/r.csv")
+  script(monkeypatch, [])
+  assert "did not start" in run(s)
+
+
+def test_no_budget_means_no_output_cap(monkeypatch):
+  monkeypatch.delenv("REGIUS_BUDGET_USD", raising=False)
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  seen = []
+  script(monkeypatch, [usage_reply({"text": "ok"})], seen)
+  run(s)
+  assert seen[0]["generationConfig"]["maxOutputTokens"] == serve.MAX_OUTPUT_TOKENS
+
+
+def test_old_results_collapse_in_batches_keeping_prefix_stable(monkeypatch):
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  big = "B" * 5000
+
+  async def fake_exec(command, timeout_sec=120):
+    return {"exit_code": 0, "output": "" if command.startswith(("for d in", "for p in")) else big}
+
+  monkeypatch.setattr(s, "exec", fake_exec)
+  seen = []
+  calls = 2 * serve.MASK_EVERY + 2
+  script(monkeypatch, [reply(call("bash", command="cat x")) for _ in range(calls)] + [reply({"text": "ok"})], seen)
+  run(s)
+  first_masked = next(i for i, p in enumerate(seen) if serve.MASK_MARK in json_text(p))
+  assert first_masked == serve.MASK_EVERY  # the request after the MASK_EVERY-th call
+  # between two collapse points the earlier conversation is sent unchanged (cache-friendly)
+  a, b = seen[first_masked + 1], seen[first_masked + 2]
+  assert a["contents"] == b["contents"][:len(a["contents"])]
+  last = seen[-1]["contents"]
+  results = [p["functionResponse"]["response"]["result"] for c in last for p in c["parts"] if "functionResponse" in p]
+  assert all(serve.MASK_MARK not in r for r in results[-serve.MASK_KEEP_RECENT:])
+  assert serve.MASK_MARK in results[0]
+
+
+def json_text(payload):
+  import json
+  return json.dumps(payload)
