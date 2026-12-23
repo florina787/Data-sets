@@ -76,10 +76,10 @@ def test_gateway_ledger_keeps_worst_case_when_usage_unknown(tmp_path):
   led = gw.Ledger(1.0, str(tmp_path / "l.json"), {})
   r, _ = led.reserve(HYDROGEN, json.dumps({"generationConfig": {"maxOutputTokens": 1000}}).encode())
   led.settle(HYDROGEN, r, None)
-  assert led.spent == pytest.approx(r) and led.reserved == pytest.approx(0)
+  assert led.spent == pytest.approx(r.worst) and led.reserved == pytest.approx(0)
   r2, _ = led.reserve(HYDROGEN, b"{}")
   led.settle(HYDROGEN, r2, {})  # HTTP error: not billed
-  assert led.spent == pytest.approx(r)
+  assert led.spent == pytest.approx(r.worst)
 
 
 def test_gateway_refuses_unpriced_model_under_budget(tmp_path):

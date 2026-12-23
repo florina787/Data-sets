@@ -167,7 +167,8 @@ def test_retries_rate_limit_then_succeeds(monkeypatch):
 def test_fatal_model_error_returns_last_message(monkeypatch):
   s = FakeSession("Produce /out/r.csv")
   script(monkeypatch, [reply({"text": "partial notes"}, call("bash", command="ls")), serve.ModelError(400, "bad")])
-  assert run(s) == "partial notes"
+  out = run(s)  # text beside a tool call is chatter: the honest harness status is returned instead
+  assert out.startswith("REGIUS status") and "Missing or empty: /out/r.csv" in out and "model call failed" in out
 
 
 def test_unknown_tool_and_bad_arguments_are_reported_to_model(monkeypatch):

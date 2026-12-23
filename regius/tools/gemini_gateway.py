@@ -47,12 +47,23 @@ class Ledger:
     self.limit, self.path, self.prices = limit_usd, path, prices
     self.lock = threading.Lock()
     self.reserved = 0.0
-    self.data = {"limit_usd": limit_usd, "spent_usd": 0.0, "calls": []}
+    self.next_id = 0
+    self.data = {"limit_usd": limit_usd, "spent_usd": 0.0, "calls": [], "pending": {}}
     if path and os.path.exists(path):
-      with open(path) as fh:
-        old = json.load(fh)
-      self.data["spent_usd"] = float(old.get("spent_usd", 0.0))
-      self.data["calls"] = old.get("calls", [])
+      try:
+        with open(path) as fh:
+          old = json.load(fh)
+        spent = float(old.get("spent_usd", 0.0))
+      except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise SystemExit(f"gateway: the spend ledger {path} is unreadable ({exc}); refusing to start") from None
+      self.data["spent_usd"] = spent
+      self.data["calls"] = list(old.get("calls", []))
+      # calls that were in flight when the gateway stopped: their outcome is unknown, so keep the worst case
+      for key, worst in (old.get("pending") or {}).items():
+        self.data["spent_usd"] += float(worst)
+        self.data["calls"].append({"t": round(time.time()), "model": "?", "cost_usd": round(float(worst), 6),
+                                   "note": f"in flight at shutdown ({key}); worst case kept"})
+      self._write()
 
   @property
   def spent(self) -> float:
@@ -64,7 +75,7 @@ class Ledger:
   def reserve(self, model: str, body: bytes) -> tuple[float | None, str]:
     """Returns (reservation, "") if the call may go ahead, or (None, reason) if it must be refused."""
     if self.limit is None:
-      return 0.0, ""
+      return Reservation(0.0, ""), ""
     p = self.price(model)
     if p is None:
       return None, f"no known price for {model}; refusing while a budget is set"
@@ -84,9 +95,14 @@ class Ledger:
         return None, (f"local budget: spent ${self.spent:.4f} + pending ${self.reserved:.4f} + this call's worst "
                       f"case ${worst:.4f} would exceed the ${self.limit:.2f} limit")
       self.reserved += worst
-    return worst, ""
+      self.next_id += 1
+      key = f"{os.getpid()}-{self.next_id}"
+      self.data["pending"][key] = worst
+      self._write()
+    return Reservation(worst, key), ""
 
-  def settle(self, model: str, reservation: float, usage: dict | None) -> None:
+  def settle(self, model: str, reservation: "Reservation", usage: dict | None) -> None:
+    """Charges a finished call. usage None means the outcome is unknown: the worst case is kept."""
     p = self.price(model)
     cost = 0.0
     u = usage or {}
@@ -96,18 +112,30 @@ class Ledger:
       out = int(u.get("candidatesTokenCount", 0) or 0) + int(u.get("thoughtsTokenCount", 0) or 0)
       cost = ((prompt - cached) * p[0] * CACHE_WRITE_FACTOR + cached * p[2] + out * p[1]) / 1e6
       if usage is None:  # an answer without usage: keep the worst case to stay safe
-        cost = reservation
+        cost = reservation.worst
     with self.lock:
-      self.reserved -= reservation
+      self.reserved -= reservation.worst
+      self.data["pending"].pop(reservation.key, None)
       self.data["spent_usd"] += cost
       self.data["calls"].append({"t": round(time.time()), "model": model, "cost_usd": round(cost, 6),
                                  "prompt": u.get("promptTokenCount"), "cached": u.get("cachedContentTokenCount"),
                                  "output": u.get("candidatesTokenCount"), "thoughts": u.get("thoughtsTokenCount")})
-      if self.path:
-        tmp = self.path + ".tmp"
-        with open(tmp, "w") as fh:
-          json.dump(self.data, fh, indent=1)
-        os.replace(tmp, self.path)
+      self._write()
+
+  def _write(self) -> None:
+    """Atomic write (temp file + rename), so a crash never leaves a half-written ledger."""
+    if self.path:
+      tmp = self.path + ".tmp"
+      with open(tmp, "w") as fh:
+        json.dump(self.data, fh, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
+      os.replace(tmp, self.path)
+
+
+class Reservation:
+  def __init__(self, worst: float, key: str):
+    self.worst, self.key = worst, key
 
 
 LEDGER = Ledger(None, None, {})
@@ -159,7 +187,7 @@ class Gateway(BaseHTTPRequestHandler):
       return self._send(404, b'{"error": "unknown path"}')
     if not self._model_allowed(path):
       return self._send(403, b'{"error": {"code": 403, "message": "model not allowed by this gateway"}}')
-    model, reservation = model_of(path), 0.0
+    model, reservation = model_of(path), Reservation(0.0, "")
     if charged(path):
       reservation, reason = LEDGER.reserve(model, body)
       if reservation is None:
@@ -178,25 +206,35 @@ class Gateway(BaseHTTPRequestHandler):
       if charged(path):
         LEDGER.settle(model, reservation, None)  # unknown outcome: keep the worst case
       return self._send(502, json.dumps({"error": {"code": 502, "message": str(exc)}}).encode())
-    usage, tail = None, b""
-    with resp:
-      self.send_response(resp.status)
-      self.send_header("Content-Type", resp.headers.get("Content-Type", "application/json"))
-      self.send_header("Transfer-Encoding", "chunked")
-      self.end_headers()
-      while True:
-        chunk = resp.read1(65536)
-        if not chunk:
-          break
-        if charged(path):
-          tail = (tail + chunk)[-262144:]
-          found = last_usage(tail)
-          usage = found or usage
-        self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
-        self.wfile.flush()
-      self.wfile.write(b"0\r\n\r\n")
-    if charged(path):
-      LEDGER.settle(model, reservation, usage)
+    usage, tail, complete, client_ok = None, b"", False, True
+    try:
+      with resp:
+        self.send_response(resp.status)
+        self.send_header("Content-Type", resp.headers.get("Content-Type", "application/json"))
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        while True:
+          chunk = resp.read1(65536)  # an upstream failure here leaves `complete` False
+          if not chunk:
+            complete = True
+            break
+          if charged(path):
+            tail = (tail + chunk)[-262144:]
+            usage = last_usage(tail) or usage
+          if client_ok:
+            try:
+              self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+              self.wfile.flush()
+            except OSError:  # the client went away: keep reading so the real usage is known
+              client_ok = False
+        if client_ok:
+          self.wfile.write(b"0\r\n\r\n")
+    except OSError as exc:
+      self.log_message("upstream stream failed: %s", exc)
+    finally:
+      if charged(path):
+        # a stream that did not finish may be billed in full: keep the worst case
+        LEDGER.settle(model, reservation, usage if complete else None)
 
   def _chat(self, body: bytes) -> None:
     model = ""
@@ -271,6 +309,7 @@ def main() -> None:
   ap.add_argument("--host", default="0.0.0.0")
   ap.add_argument("--port", type=int, default=4000)
   ap.add_argument("--allow", action="append", default=[], help="model name the gateway serves (repeatable)")
+  ap.add_argument("--upstream", default="https://generativelanguage.googleapis.com", help="model API origin (a mock server for offline tests)")
   ap.add_argument("--budget-usd", type=float, default=None, help="hard spend limit in USD (persistent via --ledger)")
   ap.add_argument("--ledger", default=None, help="JSON file that keeps spend across restarts (no content)")
   ap.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT,CACHED",
@@ -282,7 +321,8 @@ def main() -> None:
   for item in args.price:
     name, _, vals = item.partition("=")
     prices[name] = tuple(float(x) for x in vals.split(","))
-  global LEDGER
+  global LEDGER, UPSTREAM
+  UPSTREAM = args.upstream.rstrip("/")
   LEDGER = Ledger(args.budget_usd, args.ledger, prices)
   ALLOWED_MODELS.update(args.allow)
   if args.budget_usd is not None:

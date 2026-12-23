@@ -183,6 +183,8 @@ class Regius:
     self.started = time.monotonic()
     self.budget: Budget | None = None
     self.last_prompt = (0, 0)  # (tokens reported, request characters) of the last call
+    self.unknown_calls: list[str] = []
+    self.summary_written = False
 
   async def log(self, text: str) -> None:
     await self.session.log(f"[REGIUS] {text}")
@@ -299,13 +301,15 @@ class Regius:
     if THINKING:
       payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": THINKING}
     chars = self._request_chars(payload)
+    prompt = self._prompt_estimate(chars)
+    worst = self.budget.worst_case(prompt, MAX_OUTPUT_TOKENS) if self.budget is not None else 0.0
     if self.budget is not None and self.budget.limit is not None:
-      prompt = self._prompt_estimate(chars)
       allowed = self.budget.affordable_output(prompt, MAX_OUTPUT_TOKENS)
       if allowed < (MIN_SUMMARY_OUTPUT if wrap_up else MIN_WORK_OUTPUT):
         raise BudgetExhausted(f"next call could cost up to ${self.budget.worst_case(prompt, MAX_OUTPUT_TOKENS):.3f}; "
                               f"{self.budget.summary()}")
       payload["generationConfig"]["maxOutputTokens"] = allowed
+      worst = self.budget.worst_case(prompt, allowed)
     waits = iter(RETRY_WAITS)
     while True:
       left = self.session.time_left()
@@ -315,8 +319,11 @@ class Regius:
         self.last_prompt = (int((data.get("usageMetadata") or {}).get("promptTokenCount", 0) or 0), chars)
         return data
       except asyncio.TimeoutError:
+        self.charge_unknown(worst, "abandoned at the deadline")
         raise ModelError(None, "call ran into the wrap-up deadline") from None
       except ModelError as exc:
+        if exc.status is None:  # no HTTP answer: the provider may still have served (and billed) it
+          self.charge_unknown(worst, "no HTTP answer")
         if exc.status == 400 and "thinking" in exc.body.lower() and "thinkingConfig" in payload["generationConfig"]:
           payload["generationConfig"].pop("thinkingConfig")
           await self.log("model rejected thinkingConfig; continuing without it")
@@ -333,6 +340,21 @@ class Regius:
           wait = min(wait, max(1.0, left - WRAP_UP_SEC - 5))
         await self.log(f"model call failed ({str(exc)[:160]}); retry in {wait:.0f} s")
         await asyncio.sleep(wait)
+
+  def charge_unknown(self, worst: float, why: str) -> None:
+    """A call whose outcome is unknown counts at its worst case, so the guard never undercounts."""
+    if self.budget is not None and worst:
+      self.budget.spent += worst
+      self.unknown_calls.append(why)
+
+  async def status(self) -> str:
+    """An honest, harness-written status used as the final message when the model wrote none."""
+    paths = self.deliverables()
+    missing = await self.missing() if paths else []
+    present = [p for p in paths if p not in missing]
+    return ("REGIUS status (written by the harness, not an engineering conclusion): the run ended before the "
+            "model wrote its final summary. Deliverables on disk: " + (", ".join(present) or "none")
+            + ". Missing or empty: " + (", ".join(missing) or "none") + ".")
 
   def shorten(self) -> bool:
     long = [p for c in self.contents for p in c.get("parts", [])
@@ -385,6 +407,10 @@ class Regius:
     await self.log(f"model={MODEL} tools={len(self.tools)} deliverable paths named in task={len(paths)} "
                    f"budget: {self.budget.summary()}")
     first = [{"text": self.session.instruction}] + ([{"text": note}] if note else [])
+    # what the evaluator receives if the run is cancelled before the model writes a summary
+    self.session.final_message = ("REGIUS status (written by the harness, not an engineering conclusion): the run "
+                                  "was stopped before the model wrote its final summary. Named deliverables: "
+                                  + (", ".join(paths) or "none") + ".")
     self.contents = [{"role": "user", "parts": first}]
     nudges, skeleton_ok, reminders, protected = 0, not paths, 0, False
     while True:
@@ -412,10 +438,11 @@ class Regius:
             if text.strip():
               self.session.final_message = text
         await self.log(f"budget stop: {exc}")
-        return self.session.final_message or f"REGIUS stopped at its cost budget ({self.budget.summary()})."
+        return (self.session.final_message if self.summary_written else None) or (await self.status() + f" Stopped at the cost budget "
+                                              f"({self.budget.summary()}).")
       except ModelError as exc:
         await self.log(f"model unavailable: {exc}")
-        return self.session.final_message or f"REGIUS stopped: the model call failed ({str(exc)[:200]})."
+        return (self.session.final_message if self.summary_written else None) or (await self.status() + f" The model call failed: {str(exc)[:200]}")
       self.calls += 1
       await self.report_usage(data)
       cand = (data.get("candidates") or [{}])[0]
@@ -423,15 +450,16 @@ class Regius:
       content.setdefault("role", "model")
       parts = content.get("parts") or []
       text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-      if text.strip():
-        self.session.final_message = text
       calls = [p["functionCall"] for p in parts if "functionCall" in p]
+      if text.strip() and not calls:  # text beside tool calls is working chatter, not a summary
+        self.session.final_message = text
+        self.summary_written = True
       if parts:
         self.contents.append(content)  # returned unchanged: keeps thought signatures
       if wrap_up:
         await self.log(f"wrap-up ({'time' if out_of_time else 'budget'}): {self.calls} model calls, "
                        f"{self.budget.summary()}")
-        return self.session.final_message or "REGIUS ran out of time or budget."
+        return (self.session.final_message if self.summary_written else None) or await self.status()
       if not calls:
         cut = cand.get("finishReason") == "MAX_TOKENS"
         missing = [] if cut else await self.missing()
@@ -442,7 +470,7 @@ class Regius:
           return self.session.final_message
         if nudges >= MAX_NUDGES:
           await self.log(f"release with defects after {nudges} nudges; missing: {missing}")
-          return self.session.final_message or "REGIUS could not complete the deliverables."
+          return (self.session.final_message if self.summary_written else None) or await self.status()
         nudges += 1
         if cut:
           ask = "Your reply was cut off at the output limit; continue where it stopped."
@@ -488,7 +516,20 @@ class Regius:
 
 
 async def solve(session: taskbridge.Session) -> str:
-  return await Regius(session).solve()
+  """Runs REGIUS; an unexpected harness error still ends with a `done` frame and an honest message."""
+  agent = Regius(session)
+  try:
+    return await agent.solve()
+  except (taskbridge.Cancelled, asyncio.CancelledError):
+    raise
+  except Exception as exc:  # pylint: disable=broad-except
+    await session.log(f"[REGIUS] harness error: {type(exc).__name__}: {str(exc)[:300]}")
+    if agent.summary_written:
+      return session.final_message
+    try:
+      return await agent.status() + f" Harness error: {type(exc).__name__}."
+    except Exception:  # pylint: disable=broad-except
+      return f"REGIUS stopped on a harness error ({type(exc).__name__}) before writing a summary."
 
 
 if __name__ == "__main__":
