@@ -1,0 +1,9 @@
+external/
+__pycache__/
+.pytest_cache/
+*.nbi
+*.nbc
+results/submission*.csv
+results/checkpoints/
+results/bank/.lock
+*.tmp

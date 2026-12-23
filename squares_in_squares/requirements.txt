@@ -1,0 +1,8 @@
+numpy
+scipy
+numba
+highspy
+mpmath
+pandas
+pytest
+shapely
