@@ -15,6 +15,12 @@ REGIUS is an agent harness being built for the
 | Release Gate (deliverable contract validator) | Implemented and unit-tested (16 tests): `regius/release_gate.py` (not yet wired into the harness) |
 | Harness v0 (`entry/`: native Gemini API loop, MCP tools, retries, deadline wrap-up, pre-model deliverable preparation, skeleton and release checks, cost guard, batched context collapsing) | Implemented; the official `kit check` passed before the cost guard was added; 19 harness + 9 budget unit tests |
 | Cost and billing analysis | `experiments/COST_AND_BILLING.md` (estimates; no paid run yet) |
+| Readiness (verified / estimated / untested / blockers) | `experiments/READINESS_REPORT.md` |
+| Competition facts, rechecked against kit `40357c9` | `docs/COMPETITION_FACTS.md` |
+| Starter comparison | `docs/STARTER_SELECTION.md` |
+| Model selection (Gate 0: blocked on paid access) | `experiments/MODEL_SELECTION.md` |
+| Cloud credit plan (proposal; nothing deployed) | `experiments/INFRASTRUCTURE_CREDIT_PLAN.md` |
+| Offline test tools | `tools/mock_gemini.py` (zero-cost Gemini stand-in), `tools/gemini_gateway.py --upstream` |
 | Smoke run (1 dev task) | Ran end to end; official score 0.000 because the free-tier quota (20 requests/day) ran out (`experiments/BASELINE_REPORT.md`) |
 | Baseline on the dev set | **Blocked**: needs a billed Gemini quota and a judge endpoint |
 | Research register | Not started |

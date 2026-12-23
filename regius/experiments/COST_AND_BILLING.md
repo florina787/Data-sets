@@ -91,3 +91,31 @@ until every named file exists.
 The harness does **not** write deliverable content itself. A placeholder that the harness wrote would carry
 no engineering result, would score nothing, and could be mistaken for a real deliverable. The first real
 version is the model's job, and the skeleton check enforces when it happens.
+
+## 8. Billing decision (owner, 2026-12-23) and verified status
+
+- **Verified (owner's billing console).** The billing account is Paid. A Welcome credit of $427.17 runs
+  from 2026-12-22 to 2027-03-07, scope "Certain usage, subject to Free Trial terms". It excludes the Gemini
+  API (AI Studio), and excludes Gemini on Vertex AI for trials started or upgraded on or after
+  2026-11-16. **The credit cannot fund any Gemini route.**
+- **Verified (API answer).** Every model now returns 402 "prepayment credits are depleted": a Prepay
+  plan with a $0 balance.
+- **Owner's rules.** No prepaid Gemini purchase, no payment method, no auto-reload, no paid requests, no
+  attempt to bypass billing, no large runs. All spending needs explicit approval.
+- Consequence: Gate 0 (model selection) and every scored experiment are **blocked**. All work since then is
+  zero-cost: unit tests, the mock model, and the official kit pointed at the mock.
+
+## 9. Budget-guard audit (2026-12-23, offline)
+
+| Property | Harness (`entry/budget.py`, `serve.py`) | Local gateway (`tools/gemini_gateway.py`) | Evidence |
+|---|---|---|---|
+| Worst-case reservation before a call | output capped to what the remaining budget affords; refuses below the minimum | prompt + `maxOutputTokens` reserved; 429 before any upstream byte when it would exceed the limit | tests `test_budget*`, `test_budget_refusal_happens_before_any_upstream_call` |
+| Unknown outcome (timeout, dropped connection) | charged at worst case (`charge_unknown`) | worst case kept when usage is missing or the stream is incomplete | `test_in_flight…`, `test_client_disconnect_still_settles` |
+| HTTP error answers | not charged (Google does not bill errors) | not charged | `test_upstream_error_is_not_billed` |
+| Cancellation | per-process tally; ends with `done` | a client disconnect keeps reading upstream and settles | official `kit check --cancel-test`: PASS |
+| Restart persistence | **none** (one process per task); the gateway is the persistent backstop | pending reservations written before forwarding; on restart they are charged at worst case | `test_in_flight_call_survives_gateway_crash` |
+| Spend-log integrity | n/a | fsync + atomic replace; an unreadable ledger refuses to start; token counts only, no content or keys | `test_unreadable_ledger_refuses_to_start` |
+| Unpriced model | refuses a budget | refuses under a budget | `test_unpriced*` |
+
+Limitation: on the real Stage 2 evaluator the budget is not ours to enforce. These guards protect the
+owner's own development spend only.

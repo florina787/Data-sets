@@ -120,7 +120,8 @@ def test_release_check_blocks_missing_deliverable(monkeypatch):
 def test_release_with_defects_after_max_nudges(monkeypatch):
   s = FakeSession("Produce /out/result.csv")
   script(monkeypatch, [reply({"text": "done"})] * (serve.MAX_NUDGES + 1))
-  assert run(s) == "done"
+  out = run(s)
+  assert out.startswith("done") and "release check (harness, checked on disk)" in out and "/out/result.csv" in out
   assert any("release with defects" in line for line in s.logs)
 
 

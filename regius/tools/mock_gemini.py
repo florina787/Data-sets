@@ -65,7 +65,7 @@ def respond_parts(req: dict) -> tuple[list[dict], str | None]:
   if mode_none:
     return say("Summary (mock): stopping as asked. See the deliverables on disk."), None
   # --- kit check stages ---
-  m = re.search(r"create a file named `([^`]+)` in the current working directory \(`([^`]+)`\)", first)
+  m = re.search(r"create a file named `([^`]+)` in the current working directory \(`([^`]+)`\)", first, re.I)
   if m:
     target = f"{m.group(2).rstrip('/')}/{m.group(1)}"
     mcp_tools = [t for t in tools if t not in ("bash", "read_file", "write_file")]

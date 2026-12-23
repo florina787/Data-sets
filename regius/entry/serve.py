@@ -470,7 +470,12 @@ class Regius:
           return self.session.final_message
         if nudges >= MAX_NUDGES:
           await self.log(f"release with defects after {nudges} nudges; missing: {missing}")
-          return (self.session.final_message if self.summary_written else None) or await self.status()
+          if not self.summary_written:
+            return await self.status()
+          if missing:  # the model's summary may claim more than exists: state the checked facts
+            self.session.final_message += ("\n\nREGIUS release check (harness, checked on disk): missing or empty "
+                                           "at release: " + ", ".join(missing) + ".")
+          return self.session.final_message
         nudges += 1
         if cut:
           ask = "Your reply was cut off at the output limit; continue where it stopped."
