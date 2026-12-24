@@ -2,13 +2,13 @@
 
 ## Position (2026-12-24)
 
-Own packings only: **22.5295** certified, from 23.0199 a day earlier and 23.0554 at the start. Leader: 22.0209.
-Published merges: about 22.055. The remaining 0.51 to the best known sides is almost all above n = 120, spread
+Own packings only: **22.4711** certified, from 23.0199 a day earlier and 23.0554 at the start. Leader: 22.0209.
+Published merges: about 22.055. The remaining 0.45 to the best known sides is almost all above n = 120, spread
 evenly over box sizes and concentrated where the best known side is within 0.3 below an integer.
 
 ## To 17 January 2027 (milestone 1, winner only)
 
-1. **Run `hunt.py` and `flips.py` at scale.** Both still improve the total steadily. Free Kaggle CPU notebooks
+1. **Run `hunt.py --stretch .92 --refine .08` at scale.** It still improves the total steadily. Free Kaggle CPU notebooks
    (private) give four times the local throughput; `merge_bank.py` re-certifies what comes back.
 2. **Raise the seed ceiling.** Rigid fault-line seeds stop 3-4 squares behind the best known counts and
    growth recovers about one. Candidates: bars of slightly different angle near band ends, a joint
@@ -17,7 +17,7 @@ evenly over box sizes and concentrated where the best known side is within 0.3 b
 4. **Learned selection** again once there are several hundred grown examples.
 
 **Honest odds.** The field works at differences of 0.0001 and has published packings to start from. From our own
-packings, matching even the public merges needs another 0.47. If published packings are
+packings, matching even the public merges needs another 0.42. If published packings are
 allowed, the start would be about 22.055, and the new moves here could then be tried on them.
 
 ## To 18 April and 18 July

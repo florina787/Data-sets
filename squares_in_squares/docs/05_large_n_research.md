@@ -27,6 +27,28 @@ tan t, and by a further sec t where the wall steps. At 45 degrees this is a latt
 | Energy walk in a slightly small box | `grow.py: compress` | up to 0.2-0.9 squares in 60-90 s |
 | Contact-graph mutation | `contacts.py`, `grow.py: flip_walk` | improved n = 54, 69, 71, 88, 123, 130, 146, 172 in a 6-minute run |
 
+## Carrying packings between box sizes (`stretch.py`)
+
+By 24 December 13:00 the searches above had nearly stopped: about 0.003 in 95 minutes on four cores. Each of
+them starts from a rigid seed 2-4 squares behind and repairs it. Starting from finished packings works better.
+
+* **Stretch.** Cut a packing along a bar of its band, move the far part by an integer vector and refill with
+  upright squares. Two cuts, one on each side of the bend, change K by any whole number, up or down.
+* **Splice.** Join the lower part of one packing to the upper part of another with nearly the same K - side.
+
+| Run | CPU h | Gain | Per CPU h |
+|---|---|---|---|
+| hunt8 and flips6 (previous methods, together) | 6.3 | 0.003 | 0.0005 |
+| stretch2 (stretch only) | 4.8 | 0.030 | 0.006 |
+| stretch4 (stretch and splice) | 6.1 | 0.018 | 0.003 |
+
+Gains are drops in the live total; the two stretch runs started from different totals, so they do not compare
+the moves. In stretch4, 22 of 729 polished stretched seeds and 47 of 568 spliced ones already beat our side
+before any growth (splices often repeat each other). Growing a seed more than half a square behind gained
+almost nothing (0.0004 of 0.035 in stretch2, 0 of 0.032 in stretch4), so such seeds are now dropped.
+
+These moves use only our own packings. We do not know whether other entrants use the same ones.
+
 ## Ablations
 
 * **Seed tolerance.** Overlap allowed in seeds buys squares that the LP must pay back. Net gain in squares:
@@ -71,6 +93,9 @@ At 09:40 UTC the official metric gives **22.565675403339**, none rejected: 1-50 
 301-1000 10.6602.
 
 At 13:15 UTC the official metric gives **22.529525580870**, none rejected.
+
+At 19:05 UTC the official metric gives **22.471108850279**, none rejected: 1-50 4.1694, 51-300 7.7080,
+301-1000 10.5937. 201 puzzles are better than at 13:15 and none is worse.
 
 ## Defects found on the way
 

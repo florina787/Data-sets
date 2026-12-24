@@ -106,6 +106,9 @@ def job(a):
         if not got:
             return {**r, "n": len(P0), "L": r["L_source"], "runtime_s": round(time.time() - t, 1)}
         _, _, P, L, r["stretch"] = min(got)
+        for b, k, Q, L2, _ in got:  # runners-up may still be good parents
+            if Q is not P and .004 < b < .15:
+                np.save(POOL / f"n{len(Q):04d}_{seed}_{k}.npy", Q)
         r["seed_s"] = round(time.time() - t, 1)
     else:
         P, L = arg

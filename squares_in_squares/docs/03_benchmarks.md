@@ -68,3 +68,8 @@ the LP solver, since fixed with a per-solve time limit). Pass 2: the 23 sizes st
 * Still furthest off in side: n = 54 (0.055), 55 (0.054), 102 (0.051), 108 (0.045).
 * n = 54 and 55 did not improve in pass 2, so they need a different start, not more of the same.
 * No puzzle above n = 120 improved through the border rule: wide bands already beat bordered small packings there.
+
+## 24 December
+
+Certified by the official metric with no puzzle rejected: 22.7266 (02:30 UTC), 22.6191 (06:05), 22.5657 (09:40),
+22.5295 (13:15), **22.4711** (19:05). Details per range and per method are in `05_large_n_research.md`.
