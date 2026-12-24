@@ -41,6 +41,8 @@ tan t, and by a further sec t where the wall steps. At 45 degrees this is a latt
   candidates about as well as the plain rule "distance before growth" (rank correlation 0.80-0.86 against 0.82),
   but their best quarter finishes worse (-0.38 to -0.45 squares against -0.54). Not used. Worth repeating with
   several hundred examples.
+  Repeated with 151 examples: rank correlation 0.81-0.82 against 0.80, best quarter -0.41 to -0.46 against
+  -0.43. Still no useful difference, so the plain rule stays.
 
 ## Certified snapshot (2026-12-24, 02:30 UTC)
 
