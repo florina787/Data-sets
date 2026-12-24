@@ -123,3 +123,4 @@
 {"algorithm": "flips", "n": 448, "L0": 21.690161655028238, "seed": 62000350, "L": 21.690161655028238, "gain": 0.0, "walk": {"tries": 6, "same": 0, "moves": [], "squares": 0.0}, "runtime_s": 41.5}
 {"algorithm": "flips", "n": 461, "L0": 21.9462799237626, "seed": 62000351, "L": 21.9462799237626, "gain": 0.0, "walk": {"tries": 17, "same": 1.0, "moves": [], "squares": 0.0}, "runtime_s": 38.4}
 {"algorithm": "flips", "n": 491, "L0": 22.69016165503, "seed": 62000352, "L": 22.690148752624737, "gain": 5.82277398297748e-07, "walk": {"tries": 8, "same": 0.0, "moves": [[-1.3e-05, 38.6]], "squares": 0.0005855153223261652}, "runtime_s": 64.0}
+{"algorithm": "flips", "n": 540, "L0": 23.77257701618, "seed": 62000353, "L": 23.77257701618, "gain": 0.0, "walk": {"tries": 8, "same": 0.0, "moves": [], "squares": 0.0}, "runtime_s": 36.6}
