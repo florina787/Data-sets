@@ -39,3 +39,25 @@ def test_certified(table):
 
 def test_collisions_only_help(table):
     assert all(table.naive[n] <= f + 1e-12 for n, f in table.levels.items())
+
+
+def test_replaced_packing_is_kept_as_gadget_source(tmp_path):
+    """A stored packing that is beaten later must still feed the gadget table."""
+    import numpy as np
+
+    from sis.bank import Bank
+    from sis.gadgets import gadget_table
+    from sis.geometry import min_gap
+    (tmp_path / "pool").mkdir()
+    bank = Bank(tmp_path / "bank")
+    T = gadget_table(n_max=60)
+    P = T.packs[53]
+    assert bank.offer(P * [1.001, 1.001, 1]) and bank.offer(P)
+    old = list((tmp_path / "pool").glob("n0053_old*.npy"))
+    assert len(old) == 1 and min_gap(np.load(old[0])) > -1e-9
+    A = gadget_table(bank, n_max=60, pool=tmp_path / "pool")
+    assert old[0].name in A.used
+    np.savez(tmp_path / "library.npz", a=np.load(old[0]))
+    B = gadget_table(bank, n_max=60)
+    assert set(B.used) == {"a"}
+    assert all(B.side[n] <= T.side[n] + 1e-9 and min_gap(B.packs[n]) > -1e-8 for n in B.side)

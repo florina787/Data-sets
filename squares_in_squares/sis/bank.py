@@ -52,6 +52,9 @@ class Bank:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if L >= self.side(n) - 1e-13:
                 return None
+            old, pool = self.get(n), self.root.parent / "pool"
+            if old is not None and pool.is_dir():  # its corners may still be the best gadgets
+                np.save(pool / f"n{n:04d}_old{time.time_ns()}.npy", old)
             tmp = self._path(n).with_suffix(".tmp")
             tmp.write_text(json.dumps(dict(
                 n=n, L=L, origin=origin, provenance=provenance, dilation=eps,
@@ -59,6 +62,14 @@ class Bank:
                 squares=[[float(v) for v in r] for r in text])))
             os.replace(tmp, self._path(n))
         return L
+
+    def library(self):
+        """Further own packings kept only as gadget sources: {name: packing}."""
+        try:
+            with np.load(self.root.parent / "library.npz") as z:
+                return {k: z[k] for k in z.files}
+        except FileNotFoundError:
+            return {}
 
     def audit(self):
         """Re-certify everything from disk; {n: reason} for failures."""

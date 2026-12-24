@@ -44,6 +44,15 @@ tan t, and by a further sec t where the wall steps. At 45 degrees this is a latt
   Repeated with 151 examples: rank correlation 0.81-0.82 against 0.80, best quarter -0.41 to -0.46 against
   -0.43. Still no useful difference, so the plain rule stays.
 
+* **Gadgets from packings that are not the best** (no extra search): the table used to take corner gadgets
+  only from the current best packing of each n, so replacing a packing threw its corners away. Adding packings
+  recovered from history gave 22.6088 -> 22.6042, and 638 near-best packings from the pool -> 22.5955.
+  Replaced packings are now archived and `results/library.npz` holds the sources an export needs.
+* **Where search time pays** (hunt1-3, 17 CPU-hours; score gained per CPU-hour): eps < 0.1 0.0175, 0.1-0.2
+  0.0091, 0.2-0.3 0.0013, above 0.3 none. Seeds that start less than 0.5 squares behind ours 0.0234, 2-3 behind
+  0.0024. First refinement of a packing 0.0073, second 0.0024, fifth 0.0004. The scheduler now follows this.
+  Low yield at eps 0.2-0.3 means these seeds are too weak there, not that nothing is left to find.
+
 ## Certified snapshot (2026-12-24, 02:30 UTC)
 
 | Range | 23 Dec | Now | Best known |

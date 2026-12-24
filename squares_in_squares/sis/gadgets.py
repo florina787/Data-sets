@@ -15,6 +15,7 @@ What we add is ``collisions=1``: a chain may contain colliding corners, which
 gives an overfull seed that the search then tries to relax into a real packing.
 """
 import math
+from pathlib import Path
 
 import numpy as np
 from numba import njit
@@ -265,18 +266,21 @@ class Gadgets:
         return self.realise(G, B, T, K, f)
 
 
-def gadget_table(bank=None, n_max=N_MAX, base=None):
+def gadget_table(bank=None, n_max=N_MAX, base=None, pool=None):
     """Gadgets from closed forms and stored packings, and a checked packing for
     every n: ``packs[n]`` with side ``side[n]``. ``naive[n]`` is the level that
     would be reached if one corner collision could be relaxed away.
 
     base: an earlier result to update with whatever is new in the bank.
+    pool: directory of further packings (n*.npy) to take gadgets from. The bank's
+    library.npz is always used. A packing that is not the best for its own n can
+    still hold the best corner gadget.
     """
     from .constructions import grid, realise, structured_table
     A = base
     if A is None:
         A = Gadgets(n_max)
-        A.pool, A.own = structured_table(n_max), {}
+        A.pool, A.own, A.used = structured_table(n_max), {}, {}
         for r in {r for _, r in A.pool.values() if r[0] == "band"}:
             for c in {r[4], 0}:
                 A.add(_band(r, c))
@@ -292,6 +296,14 @@ def gadget_table(bank=None, n_max=N_MAX, base=None):
                     A.packs[n], A.side[n] = P, L
                 if math.isqrt(n) ** 2 != n:
                     A.add(P)
+        more = bank.library() if base is None else {}
+        if pool is not None:
+            more |= {f.name: f for f in sorted(Path(pool).glob("n*.npy")) if f.name not in A.used}
+        for name, P in more.items():
+            P = np.load(P) if isinstance(P, Path) else P
+            if min_gap(P) > -1e-9:
+                A.used[name] = len(A.src)
+                A.add(P)
     A.prune()
     A.levels = A.table()
     A.rejected = 0

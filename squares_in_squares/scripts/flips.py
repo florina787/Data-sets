@@ -58,7 +58,7 @@ if __name__ == "__main__":
                 tried[r["n"], round(r["L0"], 6)] += 1
                 seed += 1
     while time.time() - t0 < 60 * a.minutes:
-        A = gadget_table(bank, base=A)
+        A = gadget_table(bank, base=A, pool=ROOT / "results" / "pool")
         print(f"{time.time() - t0:.0f}s total {total_score(A.side):.6f}", flush=True)
         # skip sizes whose side is only a larger packing with squares removed
         ns = [n for n in a.n if n < 1000 and A.side[n + 1] > A.side[n] + 1e-9 and np.any(np.abs(A.packs[n][:, 2]) > .03)]
@@ -70,5 +70,5 @@ if __name__ == "__main__":
                 tried[r["n"], round(r["L0"], 6)] += 1
                 fh.write(json.dumps(r, default=float) + "\n")
                 fh.flush()
-    A = gadget_table(bank, base=A)
+    A = gadget_table(bank, base=A, pool=ROOT / "results" / "pool")
     print(f"{time.time() - t0:.0f}s final {total_score(A.side):.6f}", flush=True)

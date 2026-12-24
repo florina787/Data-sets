@@ -38,6 +38,8 @@ from sis.polish import polish  # noqa: E402
 from sis.score import puzzle_score, total_score  # noqa: E402
 
 A = NAME = None
+GATE = 1.9  # squares behind ours at which a polished seed is not grown
+MAX_VISITS = 2  # refinements of one packing
 POOL = ROOT / "results" / "pool"
 FAULT_TOLS = (1e-10, .005, .01, .015, .02)
 
@@ -78,6 +80,8 @@ def job(a):
         P, L = arg
         r.update(n0=len(P), L0=L)
     r["behind0"] = behind(len(P), L)
+    if kind == "new" and r["behind0"] > GATE:  # growing these gave a tenth of the yield (docs/05)
+        return {**r, "n": len(P), "L": L, "runtime_s": round(time.time() - t, 1)}
     P, L, r["grow"] = grow(P, L, rng, budget, offer, patience=35)
     if behind(len(P), L) < 2.5:
         P, L, r["compress"] = compress(P, L, rng, budget, offer, patience=35)
@@ -133,12 +137,13 @@ def main():
     rng = np.random.default_rng(seed)
     bank = Bank(ROOT / "results" / "bank")
     while time.time() - t0 < 60 * a.minutes:
-        A = gadget_table(bank, base=A)
+        A = gadget_table(bank, base=A, pool=POOL)
         print(f"{time.time() - t0:.0f}s total {total_score(A.side):.6f} bank {len(bank.ns())} pool {len(pool)}", flush=True)
         jobs = []
-        cand = [(behind(n, L) + 1.0 * tried[n, round(L, 6)] + rng.gumbel(0, .3), name, None) for name, (n, L) in pool.items()]
+        cand = [(behind(n, L) + 1.0 * tried[n, round(L, 6)] + rng.gumbel(0, .3), name, None) for name, (n, L) in pool.items()
+                if tried[n, round(L, 6)] < MAX_VISITS and abs(L - round(L)) > 1e-6]
         for n in bank.ns():
-            if n >= 100 and abs(bank.side(n) - A.side[n]) < 1e-7:
+            if n >= 100 and abs(bank.side(n) - A.side[n]) < 1e-7 and tried[n, round(A.side[n], 6)] < MAX_VISITS:
                 t = np.abs(A.packs[n][:, 2])
                 t = t[t > .03]
                 if len(t) and np.mean(t < .75) > .5:
@@ -150,7 +155,7 @@ def main():
             seed += 1
         while len(jobs) < a.round:
             K = int(rng.choice(a.k))
-            eps = round(rng.uniform(.005, .32) if rng.random() < .85 else rng.uniform(.3, .5), 5)
+            eps = round(rng.uniform(.005, .2) if rng.random() < .85 else rng.uniform(.2, .35), 5)
             near = sorted((abs(k - K) + abs(e - eps) / .02 - .4 * (s + k * e) + rng.exponential(.5), i)
                           for i, (k, e, s, _) in enumerate(arch) if abs(k - K) <= 3 and abs(e - eps) < .06)
             start = [arch[i][3] for _, i in near[:6]] if rng.random() < .7 else []
@@ -162,7 +167,7 @@ def main():
                 fh.write(json.dumps(r, default=float) + "\n")
                 fh.flush()
                 learn(json.loads(json.dumps(r, default=float)))
-    A = gadget_table(bank, base=A)
+    A = gadget_table(bank, base=A, pool=POOL)
     print(f"{time.time() - t0:.0f}s final {total_score(A.side):.6f}", flush=True)
 
 

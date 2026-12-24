@@ -1,0 +1,25 @@
+"""Freeze the gadget sources that matter into results/library.npz.
+
+    python scripts/build_library.py
+
+Searches take gadgets from every packing in the (git-ignored) pool. Exports use
+only the bank and this file, so they can be reproduced from the repository.
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT))
+import numpy as np  # noqa: E402
+
+from sis.bank import Bank  # noqa: E402
+from sis.gadgets import gadget_table  # noqa: E402
+from sis.score import total_score  # noqa: E402
+
+bank = Bank(ROOT / "results" / "bank")
+A = gadget_table(bank, pool=ROOT / "results" / "pool")
+live = set(np.unique(A.G[:, 5].astype(int) // 8))
+keep = {name.removesuffix(".npy"): A.src[i] for name, i in A.used.items() if i in live}
+np.savez_compressed(ROOT / "results" / "library.npz", **keep)
+print(f"total with pool {total_score(A.side):.6f}; kept {len(keep)} of {len(A.used)} sources", flush=True)
+print(f"total from bank and library {total_score(gadget_table(bank).side):.6f}")
