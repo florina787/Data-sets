@@ -1,37 +1,93 @@
 {
-  "run": "pilot1",
-  "date": "2026-12-24",
-  "model_api": "google-cloud/gemini-4-hydrogen",
-  "model_route": "local: native Gemini API (AI Studio, paid prepay) through tools/gemini_gateway.py, cap per task $7.50",
-  "thinking_level": "high",
-  "tasks_revision": "a10b6d1b56534e2b029615b9df903e13d0a20ad7",
-  "judge": "none needed (both tasks grading = checks)",
-  "tasks": [
-    {
-      "id": "mv-conveyance-study",
-      "discipline": "electrical",
-      "harness_commit": "4c6aee284754b22805c1280a76c13f57db372a75",
-      "score": 0.133505,
-      "grader_combined_score": 0.024038,
-      "grader_hard_pass_rate": 0.0,
-      "grader_mean_p": 0.34606,
-      "grader_register_rows_filed": 1,
-      "grader_register_missing_hard": 39,
-      "status": "ok",
-      "wall_seconds": 1505,
-      "ended_by": "harness: nudge limit after output-limit cut-offs (defect), not the cost cap",
-      "model_calls": 152,
-      "tokens": {"input": 15674815, "cached": 13929554, "output_incl_thinking": 346083, "thinking": 114583},
-      "cost_usd_ledger": 6.9127,
-      "cost_split_usd": {"input": 4.32, "output": 2.60},
-      "cost_of_cache_misses_from_collapsing_usd": 2.11,
-      "cost_of_output_limit_cut_offs_usd": 1.55,
-      "prompt_tokens_at_call": {"30": 55476, "60": 89217, "90": 104683, "120": 147751, "152": 238986},
-      "deliverable": "submission.zip present (graded, parse_ok)",
-      "failure_categories": ["C3 constraint register nearly empty (1 of ~40 rows) -> hard_pass 0 -> objective 0",
-                             "harness: truncated replies kept and 'continued'; nudge counter never reset; early stop with ~4.5 h left",
-                             "cost: frequent result collapsing broke the implicit cache"]
-    }
-  ],
-  "probe_calls_usd": 0.00025
+ "run": "pilot1",
+ "date": "2026-12-24",
+ "model_api": "google-cloud/gemini-4-hydrogen",
+ "model_route": "local: native Gemini API (AI Studio, paid prepay) through tools/gemini_gateway.py, cap per task $7.50",
+ "thinking_level": "high",
+ "tasks_revision": "a10b6d1b56534e2b029615b9df903e13d0a20ad7",
+ "judge": "none needed (both tasks grading = checks)",
+ "tasks": [
+  {
+   "id": "mv-conveyance-study",
+   "discipline": "electrical",
+   "harness_commit": "4c6aee284754b22805c1280a76c13f57db372a75",
+   "score": 0.133505,
+   "grader_combined_score": 0.024038,
+   "grader_hard_pass_rate": 0.0,
+   "grader_mean_p": 0.34606,
+   "grader_register_rows_filed": 1,
+   "grader_register_missing_hard": 39,
+   "status": "ok",
+   "wall_seconds": 1505,
+   "ended_by": "harness: nudge limit after output-limit cut-offs (defect), not the cost cap",
+   "model_calls": 152,
+   "tokens": {
+    "input": 15674815,
+    "cached": 13929554,
+    "output_incl_thinking": 346083,
+    "thinking": 114583
+   },
+   "cost_usd_ledger": 6.9127,
+   "cost_split_usd": {
+    "input": 4.32,
+    "output": 2.6
+   },
+   "cost_of_cache_misses_from_collapsing_usd": 2.11,
+   "cost_of_output_limit_cut_offs_usd": 1.55,
+   "prompt_tokens_at_call": {
+    "30": 55476,
+    "60": 89217,
+    "90": 104683,
+    "120": 147751,
+    "152": 238986
+   },
+   "deliverable": "submission.zip present (graded, parse_ok)",
+   "failure_categories": [
+    "C3 constraint register nearly empty (1 of ~40 rows) -> hard_pass 0 -> objective 0",
+    "harness: truncated replies kept and 'continued'; nudge counter never reset; early stop with ~4.5 h left",
+    "cost: frequent result collapsing broke the implicit cache"
+   ]
+  },
+  {
+   "id": "heat-rejection-life-cycle-cost",
+   "discipline": "mechanical",
+   "harness_commit": "5c30a602b63c572074bde667a42bae6632a679ba",
+   "score": 0.385714,
+   "grader_combined_score": 0.278954,
+   "grader_hard_pass_rate": 0.0,
+   "grader_mean_objective": 0.0,
+   "status": "ok",
+   "wall_seconds": 1479,
+   "ended_by": "normal release: deliverable on disk, model summary (no cap, no cut-off)",
+   "model_calls": 116,
+   "tokens": {
+    "input": 11905092,
+    "cached": 11029554,
+    "output_incl_thinking": 128344,
+    "thinking": 49904
+   },
+   "cost_usd_ledger": 3.4447,
+   "cost_split_usd": {
+    "input": 2.47,
+    "output": 0.96
+   },
+   "implicit_cache_misses": 4,
+   "cost_of_cache_misses_usd": 0.67,
+   "output_limit_cut_offs": 0,
+   "prompt_tokens_at_call": {
+    "30": 93815,
+    "60": 95569,
+    "90": 108899,
+    "116": 166954
+   },
+   "deliverable": "submission.zip with 8 files (3 DXF, 3 XLSX, constraint register CSV, design basis)",
+   "final_message": "3.6 KB summary; claims checked against the zip: consistent; 'EnergyPlus-based' means curves reimplemented from supplied EnergyPlus source, not a run of EnergyPlus",
+   "failure_categories": [
+    "hard gates: hard_pass_rate 0 -> objective term 0; score from the partial-credit term only"
+   ]
+  }
+ ],
+ "probe_calls_usd": 0.00025,
+ "total_cost_usd_ledger": 10.3577,
+ "note": "Harness changed between tasks (defect fixes after task 1); the two tasks are not a controlled comparison."
 }
