@@ -1,0 +1,8 @@
+{"algorithm": "flips", "n": 85, "L0": 9.76417431749, "seed": 68000450, "L": 9.76417431749, "gain": 0.0, "walk": {"tries": 18, "same": 13.0, "moves": [], "squares": 0.0}, "runtime_s": 5.7}
+{"algorithm": "flips", "n": 108, "L0": 10.931061954878137, "seed": 68000451, "L": 10.931061954878137, "gain": 0.0, "walk": {"tries": 16, "same": 6.0, "moves": [], "squares": 0.0}, "runtime_s": 4.4}
+{"algorithm": "flips", "n": 126, "L0": 11.76417431749, "seed": 68000452, "L": 11.76417431749, "gain": 0.0, "walk": {"tries": 63, "same": 33.0, "moves": [], "squares": 0.0}, "runtime_s": 23.7}
+{"algorithm": "flips", "n": 131, "L0": 11.979452120912224, "seed": 68000453, "L": 11.979098311238847, "gain": 3.0912494691559544e-05, "walk": {"tries": 2, "same": 0.0, "moves": [[-0.000354, 0.8]], "squares": 0.008476892084288102}, "runtime_s": 1.1}
+{"algorithm": "flips", "n": 175, "L0": 13.764174317487004, "seed": 68000454, "L": 13.764174317487004, "gain": 0.0, "walk": {"tries": 72, "same": 35.0, "moves": [], "squares": 0.0}, "runtime_s": 35.7}
+{"algorithm": "flips", "n": 181, "L0": 13.99241036765, "seed": 68000455, "L": 13.979729055493081, "gain": 0.0009425945092971233, "walk": {"tries": 29, "same": 4.0, "moves": [[-0.004058, 2.3], [-0.007256, 9.8], [-5.3e-05, 10.8], [-0.001315, 19.0]], "squares": 0.3548842473997753}, "runtime_s": 20.4}
+{"algorithm": "flips", "n": 131, "L0": 11.979098311238847, "seed": 68000456, "L": 11.979098311238847, "gain": 0.0, "walk": {"tries": 0, "same": 0, "moves": [], "squares": 0.0}, "runtime_s": 0.0}
+{"algorithm": "flips", "n": 181, "L0": 13.979729055493133, "seed": 68000457, "L": 13.979729055493133, "gain": 0.0, "walk": {"tries": 4, "same": 1.0, "moves": [], "squares": 0.0}, "runtime_s": 2.2}
