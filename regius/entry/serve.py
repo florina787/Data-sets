@@ -38,7 +38,10 @@ MAX_MCP_TOOLS = 120
 SKELETON_AFTER_CALLS = int(os.environ.get("REGIUS_SKELETON_AFTER_CALLS", "3"))  # then every named deliverable must exist
 SKELETON_RECHECK = 5       # re-check this often (in model calls) until the skeleton exists
 SKELETON_REMINDERS = 3
-MASK_EVERY = int(os.environ.get("REGIUS_MASK_EVERY", "12"))  # collapse old tool results every N calls (0: never)
+# Collapse old tool results only once the prompt reaches this many tokens (0: never). Pilot 1 measured that
+# frequent small collapses cost more than they save: each one makes everything after it uncached
+# ($1.875/M) to save tokens that were cached ($0.075/M). One large collapse pays back in ~10 calls.
+MASK_AT_TOKENS = int(os.environ.get("REGIUS_MASK_AT_TOKENS", "150000"))
 MASK_KEEP_RECENT = 6       # tool-result turns kept whole when collapsing
 MASK_KEEP_CHARS = 600      # what a collapsed result keeps
 MASK_MARK = "characters of this older result hidden to save context"
@@ -367,8 +370,8 @@ class Regius:
   def mask_old_results(self) -> int:
     """Collapses long tool results older than the newest MASK_KEEP_RECENT tool turns.
 
-    Done in batches (every MASK_EVERY calls), not every call, so the unchanged conversation prefix
-    stays eligible for implicit prompt caching between batches.
+    Done rarely and all at once (when the prompt reaches MASK_AT_TOKENS), because every collapse
+    invalidates the implicit prompt cache from the first changed turn onwards.
     """
     turns = [c for c in self.contents
              if c.get("role") == "user" and any("functionResponse" in p for p in c.get("parts", []))]
@@ -451,6 +454,19 @@ class Regius:
       parts = content.get("parts") or []
       text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
       calls = [p["functionCall"] for p in parts if "functionCall" in p]
+      if cand.get("finishReason") == "MAX_TOKENS" and not wrap_up:
+        # A truncated reply cannot be continued (a cut tool call is unusable) and would add tens of
+        # thousands of tokens to every later prompt: drop it and ask for smaller pieces.
+        nudges += 1
+        if nudges > MAX_NUDGES:
+          await self.log(f"release after {nudges - 1} consecutive replies without progress (output limit)")
+          return (self.session.final_message if self.summary_written else None) or await self.status()
+        ask = ("Your previous reply hit the output limit and was discarded. Never put large content in one "
+               "reply: write big files in parts of under 20 KB (several write_file calls, or a short script "
+               "that builds the file from the input data), and keep each reply short.")
+        await self.log(f"nudge {nudges}: output limit reached; truncated reply discarded")
+        self.contents.append({"role": "user", "parts": [{"text": ask}]})
+        continue
       if text.strip() and not calls:  # text beside tool calls is working chatter, not a summary
         self.session.final_message = text
         self.summary_written = True
@@ -461,9 +477,8 @@ class Regius:
                        f"{self.budget.summary()}")
         return (self.session.final_message if self.summary_written else None) or await self.status()
       if not calls:
-        cut = cand.get("finishReason") == "MAX_TOKENS"
-        missing = [] if cut else await self.missing()
-        if not cut and not missing and text.strip():
+        missing = await self.missing()
+        if not missing and text.strip():
           await self.log(f"release: {len(paths)} named deliverables present; {self.calls} model calls, "
                          f"tokens in/out {self.tokens[0]}/{self.tokens[1]}, {time.monotonic() - self.started:.0f} s, "
                          f"{self.budget.summary()}")
@@ -477,9 +492,7 @@ class Regius:
                                            "at release: " + ", ".join(missing) + ".")
           return self.session.final_message
         nudges += 1
-        if cut:
-          ask = "Your reply was cut off at the output limit; continue where it stopped."
-        elif missing:
+        if missing:
           ask = ("Release check FAILED. These deliverables named in the task are missing or empty: "
                  + ", ".join(missing) + ". Create them at exactly these paths, verify them, then summarise.")
         else:
@@ -487,6 +500,7 @@ class Regius:
         await self.log(f"nudge {nudges}: {ask[:200]}")
         self.contents.append({"role": "user", "parts": [{"text": ask}]})
         continue
+      nudges = 0  # tool use is progress: the nudge limit counts consecutive replies without it
       responses = []
       for call in calls:
         name, args = call.get("name", ""), call.get("args") or {}
@@ -514,7 +528,7 @@ class Regius:
         await self.log(f"PROTECT mode: {self.budget.summary()}")
         responses.append({"text": PROTECT.format(pct=100 * self.budget.fraction_used())})
       self.contents.append({"role": "user", "parts": responses})
-      if MASK_EVERY and self.calls % MASK_EVERY == 0:
+      if MASK_AT_TOKENS and self.last_prompt[0] >= MASK_AT_TOKENS:
         n = self.mask_old_results()
         if n:
           await self.log(f"context: collapsed {n} older tool result(s)")

@@ -274,7 +274,7 @@ def test_no_budget_means_no_output_cap(monkeypatch):
   assert seen[0]["generationConfig"]["maxOutputTokens"] == serve.MAX_OUTPUT_TOKENS
 
 
-def test_old_results_collapse_in_batches_keeping_prefix_stable(monkeypatch):
+def test_old_results_collapse_only_when_prompt_is_large(monkeypatch):
   s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
   big = "B" * 5000
 
@@ -283,12 +283,15 @@ def test_old_results_collapse_in_batches_keeping_prefix_stable(monkeypatch):
 
   monkeypatch.setattr(s, "exec", fake_exec)
   seen = []
-  calls = 2 * serve.MASK_EVERY + 2
-  script(monkeypatch, [reply(call("bash", command="cat x")) for _ in range(calls)] + [reply({"text": "ok"})], seen)
+  small, large = serve.MASK_AT_TOKENS // 2, serve.MASK_AT_TOKENS
+  replies = [usage_reply(call("bash", command="cat x"), prompt=small) for _ in range(15)]
+  replies += [usage_reply(call("bash", command="cat x"), prompt=large)]
+  replies += [usage_reply(call("bash", command="cat x"), prompt=small) for _ in range(3)] + [reply({"text": "ok"})]
+  script(monkeypatch, replies, seen)
   run(s)
   first_masked = next(i for i, p in enumerate(seen) if serve.MASK_MARK in json_text(p))
-  assert first_masked == serve.MASK_EVERY  # the request after the MASK_EVERY-th call
-  # between two collapse points the earlier conversation is sent unchanged (cache-friendly)
+  assert first_masked == 16  # no collapse below the threshold, however many calls; one right after it
+  # after the collapse the conversation is sent unchanged again (cache-friendly)
   a, b = seen[first_masked + 1], seen[first_masked + 2]
   assert a["contents"] == b["contents"][:len(a["contents"])]
   last = seen[-1]["contents"]
@@ -318,3 +321,22 @@ def test_unknown_outcome_is_charged_at_worst_case(monkeypatch):
   agent = serve.Regius(s)
   asyncio.run(agent.solve())
   assert agent.unknown_calls and agent.budget.spent > 0  # a call that may have been billed is counted
+
+
+def test_truncated_reply_is_discarded_not_continued(monkeypatch):
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  seen = []
+  cut = reply(call("write_file", path="/out/r.csv", content="x" * 50_000), finish="MAX_TOKENS")
+  script(monkeypatch, [cut, reply({"text": "done"})], seen)
+  assert run(s) == "done"
+  sent = json_text(seen[1])
+  assert "x" * 1000 not in sent  # the truncated turn is not resent
+  assert "was discarded" in sent and "under 20 KB" in sent
+
+
+def test_nudge_limit_counts_only_consecutive_turns_without_progress(monkeypatch):
+  s = FakeSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
+  cut = reply({"text": "partial"}, finish="MAX_TOKENS")
+  step = reply(call("bash", command="ls"))
+  script(monkeypatch, [cut, step] * (serve.MAX_NUDGES + 2) + [reply({"text": "done"})])
+  assert run(s) == "done"  # 6 cut-offs in total, never 2 in a row: the run is not ended early
