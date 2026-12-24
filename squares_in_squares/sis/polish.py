@@ -185,4 +185,14 @@ def polish(P, max_iter=60, r0=0.05, time_limit=None, give_up_above=None, weld=Fa
         trail.append(merit)
         if give_up_above is not None and len(trail) > 8 and merit - 4 * (trail[-6] - merit) > give_up_above:
             break
+    # A leftover violation v goes away when the centres are dilated by about
+    # 1 + 2v (centres of touching squares are at least 1 apart along the axis).
+    for _ in range(3):
+        if not 1e-13 < viol < 1e-4:
+            break
+        Q[:, :2] *= 1 + 2.5 * viol
+        L = container_side(Q)
+        Q = to_origin(Q)
+        i, j = close_pairs(Q)
+        viol = max(0.0, -pair_gaps(Q, i, j).min()) if len(i) else 0.0
     return Q, container_side(Q), viol

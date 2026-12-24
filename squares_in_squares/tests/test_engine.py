@@ -35,3 +35,14 @@ def test_polish_recovers_gobel_5():
     P = np.array([[.5, .5, 0], [2.4, .5, 0], [.5, 2.4, 0], [2.4, 2.4, 0], [1.45, 1.45, .7]])
     Q, L, v = polish(P)
     assert abs(L - L0) < 1e-9 and v < 1e-12 and g.min_gap(Q) > -1e-12
+
+
+def test_polish_result_is_feasible_even_if_stopped_early():
+    from sis.fault import NP, anneal, realise
+    from sis.geometry import min_gap
+    from sis.polish import polish
+    c, p = anneal(14, 13.8, .02, .1, 3000, .7, .1, 0, np.zeros(NP), False, .2, .8)
+    for it in (6, 12):
+        Q, L, v = polish(realise(14, 13.8, p, .02), max_iter=it, weld=True)
+        if v < 1e-4:
+            assert v < 1e-12 and min_gap(Q) > -1e-12

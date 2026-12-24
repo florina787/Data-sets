@@ -1,0 +1,78 @@
+# Large-n research log (2026-12-23/24)
+
+Goal: close the gap above n = 120, where about 94% of it was. Everything here produces our own packings.
+"Squares behind" converts a difference in side to squares: `(L - L_ref) * 2L`.
+
+## Constructions, in the order tried
+
+| Idea | Module | Outcome |
+|---|---|---|
+| One straight band at any angle, rigid lattice | `bands.py` | no better than the 45 degree closed forms at 7 of 7 sides |
+| Evolving such bands with quenching | `search.py: Bands` | no gain on n = 107, 180, 303, 498 |
+| Gadgets joined along the diagonal (exact corners) | `gadgets.py` | 23.0199 -> 22.9021; valid for every n |
+| Gadget chains with one corner collision, then relaxed | `search.py: Joins` | n = 152, 270 and 301 among others; 22.902 -> 22.862 in one 24-job round |
+| L-frames: two bands of slightly tilted bars along the walls | `frames.py` | 3-6 squares behind records at equal side |
+| Optimised band ends for L-frames | `ends.py` | about half a square per end; frames still 3-6 behind |
+| Fault line with two rigid lattices | `fault.py`, first version | works only near 45 degrees |
+| **Fault line with sheared bars** | `fault.py` | 22 surplus squares at K = 28, eps = 0.08 against 10 for lattices |
+
+The shear is what matters. Between straight upright walls, consecutive bars tilted by t must slide by
+tan t, and by a further sec t where the wall steps. At 45 degrees this is a lattice, elsewhere it is not.
+
+## Improving a packing
+
+| Move | Module | Finding |
+|---|---|---|
+| Insert a square at a joint, let the LP absorb it | `region.py`, `grow.py: grow` | nearly every success is (almost) free; costly insertions rarely pay |
+| Energy walk in a slightly small box | `grow.py: compress` | up to 0.2-0.9 squares in 60-90 s |
+| Contact-graph mutation | `contacts.py`, `grow.py: flip_walk` | improved n = 54, 69, 71, 88, 123, 130, 146, 172 in a 6-minute run |
+
+## Ablations
+
+* **Seed tolerance.** Overlap allowed in seeds buys squares that the LP must pay back. Net gain in squares:
+  0: +0.68, 0.01: +0.69, 0.02: +0.62, 0.03: +0.36, 0.04: -0.11. Regression over several hundred seeds; repair cost from 207 polishes.
+* **Annealing length.** At K = 24, eps = 0.15, ten times more steps gave 10-13 surplus squares over six runs;
+  short runs gave 12, 12, 14. Restarts matter, length does not.
+* **Splicing arms** (`evolve`): 14, 14, 14 in three runs, against 10-14 for single runs.
+* **Growth and compression**, eight seeds at K = 20 and 27: mean distance to the best known side fell from
+  2.95 (after the LP) to 1.84 squares.
+
+* **Learned candidate selection** (`scripts/learn_scheduler.py`, 45 examples, 5-fold): ridge models rank
+  candidates about as well as the plain rule "distance before growth" (rank correlation 0.80-0.86 against 0.82),
+  but their best quarter finishes worse (-0.38 to -0.45 squares against -0.54). Not used. Worth repeating with
+  several hundred examples.
+
+## Certified snapshot (2026-12-24, 02:30 UTC)
+
+| Range | 23 Dec | Now | Best known |
+|---|---|---|---|
+| 1-50 | 4.1694 | 4.1694 | 4.1663 |
+| 51-300 | 7.8374 | 7.7578 | 7.6078 |
+| 301-1000 | 11.0132 | 10.7995 | 10.2477 |
+| **Total** | **23.0199** | **22.7266** | **22.0218** |
+
+The official metric (version 20) gives 22.726608582043 with no puzzle rejected, equal to the local score.
+
+## Defects found on the way
+
+* `polish` could stop with overlaps of 1e-8 to 3e-6 at large n, and callers threw those results away: 203 of
+  270 polished packings had gone unused. It now removes such overlaps by dilation (cost below 1e-4 in side).
+* Compositions could overlap by up to 1e-9, just beyond the certifier's repair range; the export refused
+  n = 270 and 304 until this was fixed.
+* The region search once reported a fit in which a square had jumped into the frozen part. Results are now
+  checked against the whole packing.
+* The mirror move in `fault.py` swapped two phases; a test now covers it.
+
+## Sources of ideas
+
+* Chain composition: Chris Deotte, "Multi-Gadget Anti-Diagonal Fault DP" (Kaggle notebook).
+* L-frames: Ryu; ends by Daniel and Fang; separate widths by Karimi, as described in Ross Wade's
+  notebook "Jammed squares".
+* Oblique bands with stepped edges: read off drawings of three published packings (n = 704, 801, 935, from the
+  output of the public notebook "Hopper Records"). Only the shape was used: that file is not in the
+  repository, and no coordinates from it entered the bank or any seed.
+* Ours, as far as we know: colliding chains as seeds, exact bipartite filling of a sheared fault line with
+  annealing on its parameters, arm splicing, and contact-graph walks. We have not searched every notebook, so
+  others may have done the same.
+
+No optimality is claimed for any packing.

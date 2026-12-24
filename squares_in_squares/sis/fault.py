@@ -384,3 +384,37 @@ def crossover(K, S, parents, tol):
     ok = (Q[:, 10] > 1) & (Q[:, 11] > 1) & (Q[:, 10] < S - 2) & (Q[:, 11] < S - 2)
     c = np.where(ok, count_many(K, S, Q, tol), -1)
     return Q[int(c.argmax())]
+
+
+def evolve(K, S, tol, rng, pop=10, rounds=4, iters=12000, start=(), lo=.12, hi=.8):
+    """Short anneals recombined arm by arm. Returns (count, parameters, history).
+
+    Restarts differ far more than long and short anneals do, and the two arms
+    barely interact, so splicing the best arms beats annealing for longer.
+    """
+    def ann(p, warm, n):
+        a = rng.uniform(lo, .45) if not warm else lo
+        b = min(hi, a + rng.uniform(.15, .4)) if not warm else hi
+        return anneal(K, S, tol, max(tol, .03 if warm else .1), n, .4 if warm else .7, .1, int(rng.integers(2**31)),
+                      np.zeros(NP) if p is None else p, warm, a, b)
+
+    P = [ann(None, False, iters) for _ in range(pop)]
+    P += [(int(count_many(K, S, np.array([p], float), tol)[0]), np.asarray(p, float)) for p in start]
+    hist = [max(c for c, _ in P)]
+    for _ in range(rounds):
+        par = [p for _, p in P]
+        both = par + [mirror(p) for p in par]
+        Q = np.array([splice(p, q, S) for p in both for q in both if p is not q])
+        ok = (Q[:, 10] > 1) & (Q[:, 11] > 1) & (Q[:, 10] < S - 2) & (Q[:, 11] < S - 2)
+        soft = np.where(ok, count_many(K, S, Q, max(tol, .015)) + count_many(K, S, Q, tol), -1)
+        kids = []
+        for k in np.argsort(-soft, kind="stable"):
+            if all(np.abs(Q[k] - Q[j]).max() > .02 for j in kids):
+                kids.append(k)
+            if len(kids) == pop // 2:
+                break
+        P += [ann(Q[k], True, iters) for k in kids]
+        P.sort(key=lambda z: -z[0])
+        P = P[:pop]
+        hist.append(P[0][0])
+    return P[0][0], P[0][1], hist

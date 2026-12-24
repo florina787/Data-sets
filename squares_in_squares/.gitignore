@@ -7,3 +7,4 @@ results/submission*.csv
 results/checkpoints/
 results/bank/.lock
 *.tmp
+results/pool/
