@@ -87,7 +87,9 @@ def job(a):
         L0 = container_side(P0)
         mates = [(k, Q) for k, (Q, L) in MATES.items() if abs(L % 1 - L0 % 1) < .006 and k != r["source"]]
         r.update(n0_source=len(P0), L_source=container_side(P0))
-        S = [(behind(min(n, 1000), L) + rng.gumbel(0, .35), n, L, X, i)
+        # growth paid 0.02-0.03 per CPU-hour at n = 100-300 and 0.004 above 500
+        size = lambda n: 1.0 if n < 100 else .12 * max(0.0, math.log2(n / 200))
+        S = [(behind(min(n, 1000), L) + size(n) + rng.gumbel(0, .35), n, L, X, i)
              for n, L, X, i in stretch(P0, rng, tries=3000, tol=float(rng.choice([.01, .02, .03])))
              + splice(P0, mates, rng, tries=400, tol=.02)
              if n > (i["m"] + math.floor(L0 + 1e-9)) ** 2]
@@ -105,7 +107,7 @@ def job(a):
         got = [g for g in got if not 0 <= round(g[0], 3) < .004]  # one of our packings again
         if not got:
             return {**r, "n": len(P0), "L": r["L_source"], "runtime_s": round(time.time() - t, 1)}
-        _, _, P, L, r["stretch"] = min(got)
+        _, _, P, L, r["stretch"] = min(got, key=lambda g: g[0] + size(len(g[2])))
         for b, k, Q, L2, _ in got:  # runners-up may still be good parents
             if Q is not P and .004 < b < .15:
                 np.save(POOL / f"n{len(Q):04d}_{seed}_{k}.npy", Q)
