@@ -19,6 +19,8 @@ from sis.bank import Bank  # noqa: E402
 
 bank = Bank(ROOT / "results" / "bank")
 for d in map(Path, sys.argv[1:]):
+    if not any((d / "bank").glob("n*.json")):
+        raise SystemExit(f"{d}: no packings there")
     better = 0
     for f in sorted((d / "bank").glob("n*.json")):
         r = json.loads(f.read_text())
