@@ -55,6 +55,9 @@ tan t, and by a further sec t where the wall steps. At 45 degrees this is a latt
 
 The official metric (version 20) gives 22.726608582043 with no puzzle rejected, equal to the local score.
 
+Later the same day (06:05 UTC) the official metric gives **22.619098500539**, again with none rejected:
+1-50 4.1694, 51-300 7.7441, 301-1000 10.7056.
+
 ## Defects found on the way
 
 * `polish` could stop with overlaps of 1e-8 to 3e-6 at large n, and callers threw those results away: 203 of
