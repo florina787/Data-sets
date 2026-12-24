@@ -41,3 +41,5 @@
 {"algorithm": "flips", "n": 235, "L0": 15.84666719285, "seed": 94, "L": 15.84666719285, "gain": 0.0, "walk": {"tries": 46, "same": 9.0, "moves": [], "squares": 0.0}, "runtime_s": 23.1}
 {"algorithm": "flips", "n": 236, "L0": 15.88815306398, "seed": 95, "L": 15.88815306398, "gain": 0.0, "walk": {"tries": 35, "same": 4.0, "moves": [], "squares": 0.0}, "runtime_s": 18.2}
 {"algorithm": "flips", "n": 238, "L0": 15.949747468305834, "seed": 96, "L": 15.949747468305834, "gain": 0.0, "walk": {"tries": 25, "same": 3.0, "moves": [], "squares": 0.0}, "runtime_s": 37.5}
+{"algorithm": "flips", "n": 257, "L0": 16.535533905932738, "seed": 97, "L": 16.535533905932738, "gain": 0.0, "walk": {"tries": 36, "same": 17.0, "moves": [], "squares": 0.0}, "runtime_s": 36.6}
+{"algorithm": "flips", "n": 258, "L0": 16.571428571429998, "seed": 98, "L": 16.571428571429998, "gain": 0.0, "walk": {"tries": 73, "same": 38.0, "moves": [], "squares": 0.0}, "runtime_s": 27.5}
