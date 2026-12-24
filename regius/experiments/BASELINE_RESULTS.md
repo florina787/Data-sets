@@ -40,3 +40,33 @@ reliable about the 29-task score.
   EnergyPlus source, not a run of EnergyPlus.
 - REGIUS's deterministic checks (folder preparation, skeleton, release) worked. No independent
   recalculation or hard-constraint self-check exists yet, and that is exactly where the points were lost.
+
+## Change after pilot 1: hard-gate support (built and tested offline; score effect NOT measured)
+
+Generic and task-independent. It holds no task answers and reads nothing from graders. Code:
+`entry/inspect_tool.py` (stdlib only) and `review()` / `review_flags()` in `entry/serve.py`.
+1. **Evidence index before the first model call.** Normative statements with a clause guess
+   ("shall", "must", "not exceed", ...; data files only on strong wording) and lines mentioning
+   supersession or cancellation are extracted from all project documents into `/tmp/regius/*.tsv` in the
+   task container. On the pilot projects: 12,785 statements from 31 of 63 documents with 90 supersession
+   hints, and 5,913 from 24 of 38 with 69, in ~9 s.
+2. **Release review.** Before accepting a release, every named deliverable is inspected:
+   - an invalid zip, or members that cannot be parsed;
+   - placeholders, empty cells, numbers stored as text, near-empty tables or documents;
+   - for a requirements register: rows without document or clause, rows citing a superseded or cancelled
+     document, and project documents with requirement language the register never cites.
+
+   Flags go back to the model for at most 2 rounds (`REGIUS_REVIEW_ROUNDS`). Flags still open are appended
+   to `final_message.md`.
+3. **Register guidance in the system prompt.** Registers are graded on recall; cite every governing
+   clause, never a superseded or cancelled authority.
+
+Replayed offline on the pilot deliverables (what the review would have said, not a score):
+- `mv-conveyance-study`: 10 flags. The 1-row register and its uncited governing documents, the 1-row
+  Findings, the 178-character report, and empty cells in Items and Segments.
+- `heat-rejection-life-cycle-cost`: 1 flag. Project documents with requirement language that the 52-row
+  register never cites (the reviewer must judge which govern).
+
+Verification: 68 unit tests. A mock run in both real task containers: mining, 2 review rounds, and the
+open flag stated in the final message. Official `kit check --cancel-test` against the mock: all stages PASS.
+Cost of the check: no model calls of its own. Each review round costs one or more model turns.

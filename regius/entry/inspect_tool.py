@@ -1,0 +1,324 @@
+"""REGIUS evidence and deliverable inspector (stdlib only; runs inside the task container).
+
+Task-independent: it knows nothing about any particular task, answer or grader.
+
+  python3 inspect_tool.py mine <project_dir> <out_dir>
+      Extracts normative statements ("shall", "must", "maximum", "not exceed", ...) with a clause guess from
+      the project documents into <out_dir>/requirement_candidates.tsv, and lines that mention supersession or
+      cancellation into <out_dir>/supersession_hints.tsv. Prints a JSON summary.
+
+  python3 inspect_tool.py inspect <deliverable> [<candidates_tsv>]
+      Opens a deliverable (zip, xlsx, csv, md, docx, ...) and reports its files, tables, headers, row counts,
+      empty cells, placeholders, numbers stored as text and formulas. For a requirements register (a table
+      with document and clause columns) it reports its size and which documents holding normative
+      statements it never cites. Prints JSON.
+"""
+
+import csv
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from xml.etree import ElementTree as ET
+
+TEXT_EXT = {".txt", ".md", ".csv", ".json", ".xml", ".sec", ".ies", ".html", ".htm", ".yaml", ".yml", ".tsv"}
+SKIP_DIRS = {"output", "outputs", "submission", ".git", "__pycache__", "node_modules"}
+MAX_BYTES = 30_000_000
+NORMATIVE = re.compile(
+  r"\b(shall|must|required|is not permitted|are not permitted|not be permitted|maximum|minimum|max\.|min\.|"
+  r"not exceed|not to exceed|no more than|no less than|at least|at most|limited to|prohibited|in accordance with)\b",
+  re.I)
+CLAUSE = re.compile(
+  r"^\s*((?:section|sec\.|clause|article|art\.|para(?:graph)?\.?|table|figure|fig\.|item|part)\s*[\w.\-]+|"
+  r"\d+(?:\.\d+){1,5}[A-Za-z]?|[A-Z]\d{1,3}(?:\.\d+)+|\d{2} \d{2} \d{2}(?:\.\d+)?)\b", re.I)
+STRONG = re.compile(r"\b(shall|must|is not permitted|are not permitted|not exceed|not to exceed|prohibited)\b", re.I)
+DATA_EXT = {".csv", ".tsv", ".json", ".xml", ".xlsx", ".xlsm", ".ies"}
+SUPERSEDE = re.compile(r"\b(supersed\w*|cancel+ed|cancel+ation|withdrawn|void|obsolete|replaced by|replaces|"
+                       r"no longer (?:valid|applies|in effect)|not adopted|rescind\w*)\b", re.I)
+PLACEHOLDER = re.compile(r"\b(TBD|TBC|TODO|FIXME|XXX+|lorem|placeholder|to be determined|N/?A\?)\b|\?\?", re.I)
+NUMERIC = re.compile(r"^[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?([eE][-+]?\d+)?%?$")
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+      "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+      "rel": "http://schemas.openxmlformats.org/package/2006/relationships",
+      "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+
+
+# ---------- text extraction ----------
+def docx_text(data: bytes) -> str:
+  with zipfile.ZipFile(io.BytesIO(data)) as z:
+    root = ET.fromstring(z.read("word/document.xml"))
+  paras = []
+  for p in root.iter(f"{{{NS['w']}}}p"):
+    paras.append("".join(t.text or "" for t in p.iter(f"{{{NS['w']}}}t")))
+  return "\n".join(paras)
+
+
+def pdf_text(path: str) -> str:
+  if shutil.which("pdftotext"):
+    try:
+      r = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, timeout=120)
+      return r.stdout.decode("utf-8", "replace")
+    except (subprocess.SubprocessError, OSError):
+      return ""
+  try:  # optional fallback
+    import pypdf  # type: ignore
+    return "\n".join((pg.extract_text() or "") for pg in pypdf.PdfReader(path).pages)
+  except Exception:  # noqa: BLE001 - extraction is best effort
+    return ""
+
+
+def xlsx_tables(data: bytes) -> list[dict]:
+  """Sheets of an xlsx as tables: {name, rows: [[cell...]], formulas, text_numbers}. Stdlib only."""
+  out = []
+  with zipfile.ZipFile(io.BytesIO(data)) as z:
+    names = set(z.namelist())
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+      for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS):
+        shared.append("".join(t.text or "" for t in si.iter(f"{{{NS['m']}}}t")))
+    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    rels = {}
+    if "xl/_rels/workbook.xml.rels" in names:
+      for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")).findall("rel:Relationship", NS):
+        rels[r.get("Id")] = r.get("Target", "")
+    for sh in wb.findall("m:sheets/m:sheet", NS):
+      target = rels.get(sh.get(f"{{{NS['r']}}}id"), "")
+      target = target.lstrip("/")
+      path = target if target.startswith("xl/") else "xl/" + target
+      if path not in names:
+        continue
+      rows, formulas, text_numbers = [], 0, 0
+      for row in ET.fromstring(z.read(path)).iter(f"{{{NS['m']}}}row"):
+        cells = {}
+        for c in row.findall("m:c", NS):
+          ref = c.get("r", "")
+          col = 0
+          for ch in re.match(r"[A-Z]*", ref).group(0):
+            col = col * 26 + ord(ch) - 64
+          t = c.get("t")
+          f = c.find("m:f", NS)
+          v = c.find("m:v", NS)
+          if f is not None:
+            formulas += 1
+            val = "=" + (f.text or "")
+          elif t == "s" and v is not None:
+            val = shared[int(v.text)] if v.text and int(v.text) < len(shared) else ""
+            text_numbers += bool(NUMERIC.match(val.strip()))
+          elif t == "inlineStr":
+            val = "".join(x.text or "" for x in c.iter(f"{{{NS['m']}}}t"))
+            text_numbers += bool(NUMERIC.match(val.strip()))
+          else:
+            val = v.text if v is not None and v.text is not None else ""
+          cells[max(col, 1)] = val
+        if cells:
+          width = max(cells)
+          rows.append([cells.get(i, "") for i in range(1, width + 1)])
+      out.append({"name": sh.get("name", "?"), "rows": rows, "formulas": formulas, "text_numbers": text_numbers})
+  return out
+
+
+def file_text(path: str, data: bytes | None = None) -> str:
+  ext = os.path.splitext(path)[1].lower()
+  try:
+    if ext == ".pdf":
+      return pdf_text(path) if data is None else ""
+    if data is None:
+      with open(path, "rb") as fh:
+        data = fh.read(MAX_BYTES)
+    if ext == ".docx":
+      return docx_text(data)
+    if ext in (".xlsx", ".xlsm"):
+      return "\n".join("\t".join(str(c) for c in r) for t in xlsx_tables(data) for r in t["rows"])
+    if ext in TEXT_EXT or ext == "":
+      return data.decode("utf-8", "replace")
+  except Exception:  # noqa: BLE001 - a broken file is skipped, not fatal
+    return ""
+  return ""
+
+
+# ---------- mining ----------
+def mine(root: str, out_dir: str) -> dict:
+  os.makedirs(out_dir, exist_ok=True)
+  cand_path = os.path.join(out_dir, "requirement_candidates.tsv")
+  hint_path = os.path.join(out_dir, "supersession_hints.tsv")
+  per_doc, doc_hints, docs, n_hints, all_files = {}, {}, 0, 0, []
+  with open(cand_path, "w", newline="") as cf, open(hint_path, "w", newline="") as hf:
+    cw, hw = csv.writer(cf, delimiter="\t"), csv.writer(hf, delimiter="\t")
+    cw.writerow(["document", "line", "clause_guess", "statement"])
+    hw.writerow(["document", "line", "text"])
+    for dirpath, dirnames, files in os.walk(root):
+      dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS and not d.startswith(".")]
+      for name in sorted(files):
+        path = os.path.join(dirpath, name)
+        all_files.append(os.path.relpath(path, root))
+        try:
+          if os.path.getsize(path) > MAX_BYTES:
+            continue
+        except OSError:
+          continue
+        text = file_text(path)
+        if not text.strip():
+          continue
+        docs += 1
+        rel = os.path.relpath(path, root)
+        hints_before = n_hints
+        clause = ""
+        for i, raw in enumerate(text.splitlines(), 1):
+          line = " ".join(raw.split())
+          if not line:
+            continue
+          m = CLAUSE.match(line)
+          if m:
+            clause = m.group(1)
+          rule = STRONG if os.path.splitext(name)[1].lower() in DATA_EXT else NORMATIVE
+          if rule.search(line) and len(line) >= 15:
+            cw.writerow([rel, i, clause, line[:300]])
+            per_doc[rel] = per_doc.get(rel, 0) + 1
+          if SUPERSEDE.search(line):
+            hw.writerow([rel, i, line[:300]])
+            n_hints += 1
+        doc_hints[rel] = n_hints - hints_before
+  top = sorted(per_doc.items(), key=lambda kv: -kv[1])
+  with open(os.path.join(out_dir, "project_files.txt"), "w") as fh:
+    fh.write("\n".join(all_files) + "\n")
+  docs_path = os.path.join(out_dir, "requirement_documents.tsv")
+  with open(docs_path, "w", newline="") as fh:
+    w = csv.writer(fh, delimiter="\t")
+    w.writerow(["document", "requirement_statements", "supersession_mentions"])
+    for doc in sorted(set(per_doc) | {d for d, n in doc_hints.items() if n}):
+      w.writerow([doc, per_doc.get(doc, 0), doc_hints.get(doc, 0)])
+  return {"documents_scanned": docs, "documents_with_requirements": len(per_doc),
+          "requirement_statements": sum(per_doc.values()), "supersession_hint_lines": n_hints,
+          "top_documents": top[:15], "candidates": cand_path, "hints": hint_path, "documents": docs_path}
+
+
+# ---------- inspection ----------
+def table_report(name: str, rows: list[list], formulas: int = 0, text_numbers: int = 0) -> dict:
+  header = [str(h).strip() for h in rows[0]] if rows else []
+  body = rows[1:]
+  empty = sum(1 for r in body for i in range(len(header)) if i >= len(r) or not str(r[i]).strip())
+  placeholders = sum(1 for r in body for c in r if PLACEHOLDER.search(str(c)))
+  rep = {"table": name, "header": header[:40], "rows": len(body), "empty_cells": empty,
+         "placeholders": placeholders, "formulas": formulas, "numbers_stored_as_text": text_numbers}
+  low = [h.lower() for h in header]
+  doc_col = next((i for i, h in enumerate(low) if "document" in h or h in ("doc", "source", "authority")), None)
+  clause_col = next((i for i, h in enumerate(low) if "clause" in h or "section" in h or "reference" in h), None)
+  if doc_col is not None and clause_col is not None or "register" in name.lower():
+    cited = [str(r[doc_col]).strip() for r in body if doc_col is not None and doc_col < len(r)]
+    pairs = {(str(r[doc_col]).strip().lower(), str(r[clause_col]).strip().lower()) for r in body
+             if doc_col is not None and clause_col is not None and max(doc_col, clause_col) < len(r)}
+    rep["register"] = {"rows": len(body), "distinct_documents": len({c.lower() for c in cited if c}),
+                       "distinct_document_clause_pairs": len(pairs),
+                       "rows_missing_document_or_clause": sum(
+                         1 for r in body if doc_col is None or clause_col is None
+                         or max(doc_col, clause_col) >= len(r) or not str(r[doc_col]).strip()
+                         or not str(r[clause_col]).strip()),
+                       "rows_citing_superseded_words": sum(1 for c in cited if SUPERSEDE.search(c)),
+                       "_cited": cited}
+  return rep
+
+
+def parse_member(name: str, data: bytes) -> list[dict]:
+  ext = os.path.splitext(name)[1].lower()
+  try:
+    if ext in (".xlsx", ".xlsm"):
+      return [table_report(f"{name}:{t['name']}", t["rows"], t["formulas"], t["text_numbers"])
+              for t in xlsx_tables(data)]
+    if ext in (".csv", ".tsv"):
+      text = data.decode("utf-8-sig", "replace")
+      rows = list(csv.reader(io.StringIO(text), delimiter="\t" if ext == ".tsv" else ","))
+      return [table_report(name, rows)]
+    if ext in (".md", ".txt", ".docx", ".json", ".py"):
+      text = docx_text(data) if ext == ".docx" else data.decode("utf-8", "replace")
+      return [{"file": name, "characters": len(text), "placeholders": len(PLACEHOLDER.findall(text))}]
+  except Exception as exc:  # noqa: BLE001
+    return [{"file": name, "error": f"cannot parse: {type(exc).__name__}: {str(exc)[:120]}"}]
+  return [{"file": name, "bytes": len(data)}]
+
+
+def doc_tokens(text: str) -> set[str]:
+  """Identifier-like tokens used to match a citation to a document file name: long words, identifiers
+  with a digit, and digit signatures (e.g. "23 65 00", "23_65_00" and "236500" all give "#236500")."""
+  low = text.lower()
+  toks = set(re.findall(r"[a-z0-9]+(?:[-_.][a-z0-9]+)*", low))
+  out = {t for t in toks if (any(ch.isdigit() for ch in t) and len(t) >= 3) or len(t) >= 7}
+  out |= {t for t in re.findall(r"[a-z0-9]+", low) if len(t) >= 7 or (len(t) >= 3 and any(c.isdigit() for c in t)
+                                                                      and any(c.isalpha() for c in t))}
+  for run in re.findall(r"\d+(?:[\s_.\-/]+\d+)+", low):  # runs of number groups
+    sig = re.sub(r"\D", "", run)
+    if len(sig) >= 4:
+      out.add("#" + sig)
+  return out
+
+
+def inspect(path: str, candidates: str | None = None) -> dict:
+  rep: dict = {"deliverable": path, "exists": os.path.exists(path)}
+  if not rep["exists"]:
+    return rep
+  rep["bytes"] = os.path.getsize(path)
+  parts = []
+  if zipfile.is_zipfile(path) and not path.lower().endswith((".xlsx", ".xlsm", ".docx")):
+    with zipfile.ZipFile(path) as z:
+      bad = z.testzip()
+      rep["zip_members"] = [i.filename for i in z.infolist() if not i.is_dir()]
+      rep["zip_corrupt_member"] = bad
+      for i in z.infolist():
+        if not i.is_dir():
+          parts += parse_member(i.filename, z.read(i.filename))
+  else:
+    if path.lower().endswith(".zip"):
+      rep["not_a_valid_zip"] = True
+    with open(path, "rb") as fh:
+      parts += parse_member(os.path.basename(path), fh.read())
+  registers = [p for p in parts if "register" in p]
+  if candidates and os.path.exists(candidates) and registers:
+    cand_docs: dict[str, int] = {}
+    with open(candidates, newline="") as fh:
+      for row in csv.DictReader(fh, delimiter="\t"):
+        cand_docs[row["document"]] = cand_docs.get(row["document"], 0) + 1
+    for p in registers:
+      cited_toks = set()
+      for c in p["register"]["_cited"]:
+        cited_toks |= doc_tokens(c)
+      uncited = []
+      for doc, n in sorted(cand_docs.items(), key=lambda kv: -kv[1]):
+        stem = os.path.splitext(os.path.basename(doc))[0]
+        toks = doc_tokens(stem.replace("_", " ")) | doc_tokens(stem)
+        if toks and not toks & cited_toks:
+          uncited.append([doc, n])
+      p["register"]["documents_with_requirements_never_cited"] = uncited[:25]
+      file_toks = set()
+      listing = os.path.join(os.path.dirname(candidates), "project_files.txt")
+      names = list(cand_docs)
+      if os.path.exists(listing):
+        with open(listing) as fh:
+          names += [line.strip() for line in fh if line.strip()]
+      for doc in names:
+        stem = os.path.splitext(os.path.basename(doc))[0]
+        file_toks |= doc_tokens(stem) | doc_tokens(stem.replace("_", " "))
+      unmatched = sorted({c for c in p["register"]["_cited"] if c and not doc_tokens(c) & file_toks})
+      p["register"]["cited_documents_matching_no_project_file"] = unmatched[:25]
+      p["register"]["candidate_documents"] = len(cand_docs)
+  for p in registers:
+    p["register"].pop("_cited", None)
+  rep["parts"] = parts
+  return rep
+
+
+def main(argv: list[str]) -> int:
+  if len(argv) >= 3 and argv[0] == "mine":
+    print(json.dumps(mine(argv[1], argv[2])))
+    return 0
+  if len(argv) >= 2 and argv[0] == "inspect":
+    print(json.dumps(inspect(argv[1], argv[2] if len(argv) > 2 else None)))
+    return 0
+  print(__doc__)
+  return 2
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))

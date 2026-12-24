@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import time
@@ -34,6 +35,9 @@ RESULT_CHARS = int(os.environ.get("REGIUS_RESULT_CHARS", "12000"))  # a longer t
 CUT_KEEP = 1_500           # what an old tool result keeps once the context is full
 RETRY_WAITS = (5, 15, 30, 60, 120, 120, 240)
 MAX_NUDGES = 4
+REVIEW_ROUNDS = int(os.environ.get("REGIUS_REVIEW_ROUNDS", "2"))  # release reviews before accepting flags
+TOOL_DIR = "/tmp/regius"
+INSPECT_SRC = Path(__file__).with_name("inspect_tool.py")
 MAX_MCP_TOOLS = 120
 SKELETON_AFTER_CALLS = int(os.environ.get("REGIUS_SKELETON_AFTER_CALLS", "3"))  # then every named deliverable must exist
 SKELETON_RECHECK = 5       # re-check this often (in model calls) until the skeleton exists
@@ -80,6 +84,13 @@ Keep context small: search and read large files with targeted commands (grep, se
 summaries) instead of dumping them whole; write extracted text to files under /tmp/regius and search those. \
 Record key findings (authoritative sources, values with their source, decisions) in /tmp/regius/notes.md as \
 you go: older tool results are collapsed during long runs, and the notes file is your memory.
+
+If a deliverable includes a register of requirements, constraints or criteria: it is usually graded on \
+recall of the requirements that govern the work, and a governing requirement missing from it can void the \
+checks it governs. List every requirement you applied or that governs a quantity you report, one row per \
+document and clause, from every adopted project document (criteria, specifications, letters, memoranda, \
+RFIs, drawings), and never cite a superseded, cancelled or non-adopted document as the authority. A short \
+register is almost always incomplete.
 
 Never invent evidence, code clauses or values; if information is missing, state the assumption you made and \
 why. Do not stop to ask questions — nobody will answer; make a reasoned, documented choice.{mcp}"""
@@ -174,6 +185,44 @@ class MCPServer(taskbridge.MCPClient):
     return f"error: {text}" if result.get("isError") else text
 
 
+def review_flags(path: str, rep: dict[str, Any]) -> list[str]:
+  """Turns an inspection report into generic red flags. Task-independent; each is a prompt to check."""
+  flags = []
+  name = os.path.basename(path)
+  if rep.get("not_a_valid_zip"):
+    flags.append(f"{name}: is not a valid zip archive - build it with zipfile/zip from the final files")
+  if rep.get("zip_corrupt_member"):
+    flags.append(f"{name}: zip member {rep['zip_corrupt_member']} is corrupt")
+  for part in rep.get("parts", []):
+    label = part.get("table") or part.get("file") or "?"
+    if part.get("error"):
+      flags.append(f"{label}: {part['error']}")
+    if part.get("placeholders"):
+      flags.append(f"{label}: {part['placeholders']} placeholder value(s) (TBD/TODO/...)")
+    if part.get("table") is not None:
+      if part.get("rows", 0) <= 1:
+        flags.append(f"{label}: only {part.get('rows', 0)} data row(s) - is it complete?")
+      if part.get("empty_cells"):
+        flags.append(f"{label}: {part['empty_cells']} empty cell(s) under the header")
+      if part.get("numbers_stored_as_text"):
+        flags.append(f"{label}: {part['numbers_stored_as_text']} number(s) stored as text")
+    if part.get("characters") is not None and part["characters"] < 500:
+      flags.append(f"{label}: only {part['characters']} characters - is it complete?")
+    reg = part.get("register")
+    if reg:
+      if reg.get("rows_missing_document_or_clause"):
+        flags.append(f"{label}: {reg['rows_missing_document_or_clause']} register row(s) without document or clause")
+      if reg.get("rows_citing_superseded_words"):
+        flags.append(f"{label}: {reg['rows_citing_superseded_words']} register row(s) cite a document described "
+                     "as superseded/cancelled - cite the document in force instead")
+      uncited = [d for d, _ in reg.get("documents_with_requirements_never_cited", [])]
+      if uncited:
+        flags.append(f"{label}: {reg.get('rows', 0)} rows. Project documents containing requirement language that "
+                     f"the register never cites (check each: governing -> add its requirements; reference-only, "
+                     f"superseded or cancelled -> leave out): " + "; ".join(uncited[:15]))
+  return flags
+
+
 class Regius:
 
   def __init__(self, session: taskbridge.Session):
@@ -188,6 +237,9 @@ class Regius:
     self.last_prompt = (0, 0)  # (tokens reported, request characters) of the last call
     self.unknown_calls: list[str] = []
     self.summary_written = False
+    self.mined = False  # requirement candidates written to TOOL_DIR in the task container
+    self.reviews = 0
+    self.open_flags: list[str] = []
 
   async def log(self, text: str) -> None:
     await self.session.log(f"[REGIUS] {text}")
@@ -253,6 +305,52 @@ class Regius:
       return []
     return [line for line in r.get("output", "").splitlines() if line.strip()]
 
+  def project_root(self, paths: list[str]) -> str:
+    m = re.search(r"working in `([^`]+)`", self.session.instruction)
+    if m:
+      return m.group(1)
+    for p in paths:
+      if "/output/" in p:
+        return p.split("/output/")[0]
+    if paths:
+      return os.path.dirname(os.path.dirname(paths[0])) or "/"
+    return self.session.workdir or "/"
+
+  async def mine(self, paths: list[str]) -> str:
+    """Copies the inspector into the container and extracts normative statements and supersession hints."""
+    try:
+      await self.session.write_file(f"{TOOL_DIR}/inspect_tool.py", INSPECT_SRC.read_text())
+      root = self.project_root(paths)
+      r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py mine {shlex.quote(root)} {TOOL_DIR}", 300)
+      summary = json.loads((r.get("output") or "").strip().splitlines()[-1])
+    except (taskbridge.TaskError, OSError, ValueError, IndexError) as exc:
+      await self.log(f"requirement mining skipped: {str(exc)[:200]}")
+      return ""
+    self.mined = True
+    await self.log(f"mined {summary.get('requirement_statements')} requirement statements from "
+                   f"{summary.get('documents_with_requirements')} of {summary.get('documents_scanned')} documents; "
+                   f"{summary.get('supersession_hint_lines')} supersession hints")
+    return (f" REGIUS evidence index (machine-extracted, unverified): {summary.get('requirement_statements')} "
+            f"normative statements from {summary.get('documents_with_requirements')} documents are in "
+            f"{TOOL_DIR}/requirement_candidates.tsv (document, line, clause_guess, statement); per-document counts "
+            f"in {TOOL_DIR}/requirement_documents.tsv; {summary.get('supersession_hint_lines')} lines mentioning "
+            f"supersession or cancellation in {TOOL_DIR}/supersession_hints.tsv. Use them to find governing "
+            f"requirements and to settle which documents are in force; confirm each in its source before relying on it.")
+
+  async def review(self) -> list[str]:
+    """Deterministic release review of every named deliverable: returns red flags to check (not verdicts)."""
+    flags: list[str] = []
+    cands = f"{TOOL_DIR}/requirement_candidates.tsv" if self.mined else ""
+    for path in self.deliverables():
+      try:
+        r = await self.session.exec(
+          f"python3 {TOOL_DIR}/inspect_tool.py inspect {shlex.quote(path)} {cands}".strip(), 120)
+        rep = json.loads((r.get("output") or "").strip().splitlines()[-1])
+      except (taskbridge.TaskError, ValueError, IndexError):
+        continue
+      flags += review_flags(path, rep)
+    return flags
+
   async def prepare(self) -> str:
     """Before any model call: create the folders of the named deliverables and check they are writable.
 
@@ -274,12 +372,13 @@ class Regius:
       return ""
     await self.log(f"prepare: {len(paths)} deliverable path(s); {len(folders) - len(bad)} folder(s) ready, "
                    f"{len(bad)} not writable")
+    mined = await self.mine(paths)
     note = ("REGIUS pre-check: the task names these deliverables: " + ", ".join(paths)
             + f". Their folders exist and are writable. Create each file early (within your first "
             f"{SKELETON_AFTER_CALLS} steps), then improve it in place.")
     if bad:
       note += " NOT writable: " + ", ".join(bad) + "."
-    return note
+    return note + mined
 
   def _request_chars(self, payload: dict[str, Any]) -> int:
     text = json.dumps(payload)
@@ -478,7 +577,24 @@ class Regius:
         return (self.session.final_message if self.summary_written else None) or await self.status()
       if not calls:
         missing = await self.missing()
+        if not missing and text.strip() and self.reviews < REVIEW_ROUNDS:
+          flags = await self.review()
+          self.open_flags = flags
+          if flags:
+            self.reviews += 1
+            await self.log(f"release review {self.reviews}: {len(flags)} flag(s): " + " | ".join(flags)[:600])
+            self.contents.append({"role": "user", "parts": [{"text": (
+              "REGIUS release review (deterministic inspection of your deliverables; each flag is something to "
+              "check, not a verdict):\n- " + "\n- ".join(flags) + "\nFix every real defect, rebuild the "
+              "deliverable from your source of truth, re-check it, then reply with your summary again. If a flag "
+              "is intended, say why in the summary.")}]})
+            continue
         if not missing and text.strip():
+          if self.reviews >= REVIEW_ROUNDS:  # re-inspect: the flags may have been fixed since the last round
+            self.open_flags = await self.review()
+          if self.open_flags and self.reviews >= REVIEW_ROUNDS:
+            self.session.final_message += ("\n\nREGIUS release review (harness, deterministic): flags still open "
+                                           "after review: " + "; ".join(self.open_flags)[:3000])
           await self.log(f"release: {len(paths)} named deliverables present; {self.calls} model calls, "
                          f"tokens in/out {self.tokens[0]}/{self.tokens[1]}, {time.monotonic() - self.started:.0f} s, "
                          f"{self.budget.summary()}")
