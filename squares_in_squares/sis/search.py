@@ -8,6 +8,7 @@ import time
 import numpy as np
 
 from . import engine
+from .bands import band_seed
 from .constructions import grid, structured_table, realise
 from .geometry import collision_count, container_side, min_gap, to_origin
 from .polish import polish
@@ -75,7 +76,7 @@ class Search:
             return False
         self.hits += 1
         t = time.time()
-        Q, L, viol = polish(P, max_iter=60, time_limit=20)
+        Q, L, viol = polish(P, max_iter=60, time_limit=20, give_up_above=self.best_L)
         self.t_polish += time.time() - t
         if viol > 1e-11:
             Q[:, :2] *= 1 + 1.01 * viol
@@ -277,6 +278,147 @@ class Symmetric(Hybrid):
         return self._symmetrise(super().perturb(P))
 
 
+class Bands(Hybrid):
+    """Evolves tilted-band seeds: each parameter set is turned into a slightly
+    overfull packing, quenched, and ranked by the energy left. Good states are
+    then improved by local moves around the tilted region.
+    """
+    name = "bands"
+    size = 24
+
+    def __init__(self, n, seed=0, init=None):
+        self.genes = []
+        super().__init__(n, seed, init)
+
+    def on_retarget(self):
+        self.pop = []  # (E, packing, gene)
+        self.idle = 0
+
+    def gene(self):
+        rng, L = self.rng, self.L
+        old = [g for _, _, g in self.pop if g is not None] or self.genes
+        if old and rng.random() < 0.6:
+            th, u, v, split, t, tol, side = old[rng.integers(len(old))]
+            w = 10 ** rng.uniform(-2, -0.3)
+            return (th + rng.normal(0, 0.15 * w), u + rng.normal(0, w), v + rng.normal(0, w), split + rng.normal(0, 3 * w),
+                    max(0, t + int(rng.integers(-1, 2))), abs(tol + rng.normal(0, 0.03)), int(rng.integers(2)))
+        th = math.pi / 4 + rng.normal(0, 0.08) if rng.random() < 0.6 else rng.uniform(0.1, math.pi / 4)
+        return (th, rng.random(), rng.random(), rng.uniform(0.6, 1.4) * L, int(rng.integers(0, max(2, L / 2))),
+                rng.uniform(0, 0.2), int(rng.integers(2)))
+
+    def seed_packing(self, g):
+        P = band_seed(self.L, *g)
+        extra = len(P) - self.n
+        if extra < 0 or extra > 3:
+            return None
+        for _ in range(extra):
+            P = np.delete(P, int(np.argmax(engine.square_stress(P.ravel().copy(), len(P), self.L))), axis=0)
+        return P
+
+    def local_move(self, P):
+        rng, n, L = self.rng, self.n, self.L
+        Q = P.copy()
+        tilted = np.flatnonzero(np.abs(np.sin(2 * P[:, 2])) > 0.02)
+        k = tilted[rng.integers(len(tilted))] if len(tilted) else rng.integers(n)
+        near = ((Q[:, :2] - Q[k, :2]) ** 2).sum(axis=1) < rng.uniform(0.9, 3) ** 2
+        u = rng.random()
+        if u < 0.25:
+            e = engine.square_stress(P.ravel(), n, L)
+            j = int(np.argmax(e * rng.random(n)))
+            Q[j] = [*(Q[k, :2] + rng.normal(0, 1, 2)), rng.uniform(0, math.pi / 2)]
+        elif u < 0.7:
+            Q[near] += rng.normal(0, rng.uniform(0.05, 0.5), (int(near.sum()), 3))
+        elif u < 0.85:
+            Q[near, :2] += rng.normal(0, 0.4, 2)
+        else:
+            Q[near, 2] += rng.normal(0, 0.4)
+        Q[:, :2] = np.clip(Q[:, :2], .5, L - .5)
+        return Q
+
+    def step(self):
+        g = None
+        if len(self.pop) < self.size // 2 or self.rng.random() < 0.35:
+            P0 = None
+            for _ in range(30):
+                g = self.gene()
+                P0 = self.seed_packing(g)
+                if P0 is not None:
+                    break
+            if P0 is None:
+                if self.pop:
+                    return
+                P0, g = self._fallback(), None
+            parent = None
+        else:
+            r = int(len(self.pop) * self.rng.random() ** 2)  # favour the best
+            parent = self.pop[r]
+            P0, g = self.local_move(parent[1]), parent[2]
+        P, E = self.quench(P0, 800)
+        if any(abs(E - e) < 1e-7 + 1e-3 * e for e, _, _ in self.pop):
+            self.idle += 1
+            return
+        if parent is not None and E < parent[0]:
+            self.pop = [q for q in self.pop if q is not parent]
+        if len(self.pop) < self.size or E < self.pop[-1][0]:
+            self.pop.append((E, P, g))
+            self.pop.sort(key=lambda q: q[0])
+            del self.pop[self.size:]
+            self.idle = 0
+            if E <= self.pop[0][0]:
+                keep = [q[2] for q in self.pop if q[2] is not None][:8]
+                if self.consider(P, E):
+                    self.genes = keep
+        else:
+            self.idle += 1
+        if self.idle > 150:
+            self.genes = [q[2] for q in self.pop if q[2] is not None][:8]
+            self.retarget()
+
+    def _fallback(self):
+        P = self.best.copy()
+        P[:, :2] *= self.L / self.best_L
+        return P
+
+
+class Joins(Bands):
+    """Seeds are gadget chains in which one corner collision is allowed (see
+    gadgets.py); quenching and local moves then relax the collision."""
+    name = "joins"
+
+    def __init__(self, n, seed=0, init=None, gadgets=None):
+        self.A = gadgets
+        self.k = math.isqrt(n - 1)
+        super().__init__(n, seed, init)
+
+    def __getstate__(self):  # the gadget table is large and can be rebuilt
+        return {**self.__dict__, "A": None}
+
+    def retarget(self):
+        """Aim between the incumbent and the side with collision-free joints."""
+        ideal = self.k + self.A.naive.get(self.n, 1.0)
+        room = max(self.best_L - ideal, 0.004)
+        self.L = max(math.sqrt(self.n) + 1e-3, self.best_L - room * self.rng.uniform(0.05, 1.1))
+        self.on_retarget()
+
+    def gene(self):
+        return self.rng.choice([0.0, 0.2, 0.5, 0.8]), self.rng.uniform(0, 0.02)
+
+    def seed_packing(self, g):
+        rng, L = self.rng, self.L
+        got = self.A.build(self.n, L - self.k + g[1], 1, rng, g[0])
+        if got is None:
+            return None
+        P = got[0]
+        while len(P) > self.n:
+            e = engine.square_stress(P.ravel().copy(), len(P), L)
+            P = np.delete(P, int(np.argmax(e + 1e-9 * rng.random(len(P)))), axis=0)
+        P = np.ascontiguousarray(P)
+        e = engine.square_stress(P.ravel().copy(), self.n, L)
+        near = ((P[:, :2] - P[int(np.argmax(e)), :2]) ** 2).sum(axis=1) < rng.uniform(0.8, 3) ** 2
+        P[near] += rng.normal(0, rng.uniform(0.02, 0.4), (int(near.sum()), 3))
+        return P
+
+
 class Evolution(Search):
     """Steady-state genetic algorithm with cut-and-splice crossover."""
     name = "evolution"
@@ -380,4 +522,4 @@ class Adaptive(Search):
 
 
 STRATEGIES = {c.name: c for c in (Grid, Structured, MultiStart, Annealing, AdaptiveAnnealing,
-                                  Hybrid, Symmetric, Evolution, WarmStart, Adaptive)}
+                                  Hybrid, Symmetric, Bands, Joins, Evolution, WarmStart, Adaptive)}

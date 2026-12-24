@@ -11,33 +11,29 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
 from sis.bank import Bank  # noqa: E402
-from sis.constructions import realise, structured_table  # noqa: E402
+from sis.gadgets import gadget_table  # noqa: E402
 from sis.score import N_MAX  # noqa: E402
 from sis.submission import official_results, write_submission  # noqa: E402
 from sis.validate import make_certified  # noqa: E402
 
 
 def _build(job):
-    n, recipe, seeds = job
-    return n, make_certified(realise(n, recipe, seeds))[0]
-
-
-def _seed_ids(recipe):
-    """Bank entries a recipe refers to."""
-    if recipe[0] == "seed":
-        return {recipe[1]}
-    return _seed_ids(recipe[-1]) if recipe[0] in ("drop", "border") else set()
+    n, P = job
+    return n, make_certified(P, max_dilation=5e-9)[0]
 
 
 def best_packings(bank, own_only=True):
-    seeds = {n: bank.get(n) for n in bank.ns() if not own_only or bank.record(n)["origin"] == "own"}
-    T = structured_table(N_MAX, {n: bank.side(n) for n in seeds})
-    jobs = [(n, T[n][1], {k: seeds[k] for k in _seed_ids(T[n][1])}) for n in range(N_MAX, 0, -1)]
+    """Best composition of closed forms and banked packings, certified, for every n."""
+    if own_only:
+        other = [n for n in bank.ns() if bank.record(n)["origin"] != "own"]
+        if other:
+            raise RuntimeError(f"bank holds packings of other origin: {other}")
+    T = gadget_table(bank)
     with ProcessPoolExecutor() as ex:
-        out = dict(ex.map(_build, jobs, chunksize=4))
+        out = dict(ex.map(_build, [(n, T.packs[n]) for n in range(N_MAX, 0, -1)], chunksize=4))
     bad = [n for n in out if out[n] is None]
     if bad:
-        raise RuntimeError(f"recipes did not certify: {bad}")
+        raise RuntimeError(f"packings did not certify: {bad}")
     return out
 
 

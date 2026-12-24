@@ -34,14 +34,50 @@ def _branches(phi, r):
     return out
 
 
-def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
-    """Return (packing, L, max violation) at a local minimum of L."""
+def _frozen(Q, tol=2e-3):
+    """Upright squares whose neighbours are all upright: they gain nothing from
+    turning, so they lose their angle variable (most squares at large n)."""
+    up = np.abs(Q[:, 2]) < tol
+    i, j = close_pairs(Q, SQRT2 + 0.1)
+    bad = ~up
+    out = bad.copy()
+    out[i[bad[j]]] = True
+    out[j[bad[i]]] = True
+    return ~out
+
+
+def _weld(Q, fz):
+    """Representative of each rigid block of edge-to-edge frozen squares."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+    i, j = close_pairs(Q, 1.01)
+    d = np.sort(np.abs(Q[j, :2] - Q[i, :2]), axis=1)
+    t = fz[i] & fz[j] & (d[:, 0] < 1e-7) & (np.abs(d[:, 1] - 1) < 1e-7)
+    n = len(Q)
+    lab = connected_components(csr_matrix((np.ones(t.sum()), (i[t], j[t])), shape=(n, n)), directed=False)[1]
+    first = np.full(n, n)
+    np.minimum.at(first, lab, np.arange(n))
+    return first[lab]
+
+
+def polish(P, max_iter=60, r0=0.05, time_limit=None, give_up_above=None, weld=False):
+    """Return (packing, L, max violation) at a local minimum of L.
+
+    give_up_above: stop early once the remaining progress looks too small to get
+    below this side.
+    weld: move edge-to-edge upright squares as rigid blocks (much faster for
+    large n, slightly less freedom).
+    """
     import time
     t_end = None if time_limit is None else time.time() + time_limit
     Q = np.array(P, dtype=float)
     Q[:, 2] = normalize_angles(Q[:, 2])
+    fz = _frozen(Q)
+    Q[fz, 2] = 0.0
     Q = to_origin(Q)
     n = len(Q)
+    rep = _weld(Q, fz) if weld else np.arange(n)
+    vmap = np.append((3 * rep[:, None] + np.arange(3)).ravel(), [3 * n, 3 * n + 1])
     L = container_side(Q)
     # Dilating centres by (1+v) removes a violation v at a cost of about L*v, so
     # a weight slightly above L is already exact; larger weights stall progress.
@@ -51,10 +87,13 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
     viol = _violation(Q, L, i, j)
     merit = L + w_el * viol
     failures, lp_limit = 0, 1.0 + n / 50
+    trail = []
     for _ in range(max_iter):
         if t_end and time.time() > t_end:
             break
         i, j = close_pairs(Q, SQRT2 + 4 * r)
+        t = rep[i] != rep[j]
+        i, j = i[t], j[t]
         rows, cols, vals, rhs = [], [], [], []
         nr = 0
 
@@ -73,12 +112,15 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
             nr += m
 
         k = np.arange(n)
-        for val, der, act in _branches(Q[:, 2], r):
+        for b, (val, der, act) in enumerate(_branches(Q[:, 2], r)):
+            act = act & (~fz | (b == 0))  # frozen squares need one branch only
             a = k[act]
             for ax in (0, 1):
-                add([(3 * a + ax, -1.0), (3 * a + 2, der[act])], (Q[act, ax] - val[act]) / r)
-                add([(3 * a + ax, 1.0), (3 * a + 2, der[act]), (3 * n, -1.0)],
-                    (L - Q[act, ax] - val[act]) / r)
+                e = a[Q[a, ax] < 0.8 + 6 * r]  # a square moves at most r, L at most 4 r
+                add([(3 * e + ax, -1.0), (3 * e + 2, der[e])], (Q[e, ax] - val[e]) / r)
+                e = a[Q[a, ax] > L - 0.8 - 6 * r]
+                add([(3 * e + ax, 1.0), (3 * e + 2, der[e]), (3 * n, -1.0)],
+                    (L - Q[e, ax] - val[e]) / r)
         if len(i):
             c, s = np.cos(Q[:, 2]), np.sin(Q[:, 2])
             dx, dy = Q[j, 0] - Q[i, 0], Q[j, 1] - Q[i, 1]
@@ -93,7 +135,9 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
             dq = sg * (-u[:, 1] * dx + u[:, 0] * dy)  # d|d.u|/d(owner angle)
             own = np.where(best < 2, i, j)
             phi = Q[j, 2] - Q[i, 2]
-            for val, der, act in _branches(phi, 2 * r):
+            both = fz[i] & fz[j]
+            for b, (val, der, act) in enumerate(_branches(phi, 2 * r)):
+                act = act & (~both | (b == 0))
                 g = np.abs(q[act]) - 0.5 - val[act]
                 near = g < 8 * r
                 e = np.flatnonzero(act)[near]
@@ -101,14 +145,13 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
                      (3 * i[e], sg[e] * u[e, 0]), (3 * i[e] + 1, sg[e] * u[e, 1]),
                      (3 * own[e] + 2, -dq[e]),
                      (3 * j[e] + 2, der[e]), (3 * i[e] + 2, -der[e])], g[near] / r)
-        A = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+        A = coo_matrix((np.concatenate(vals), (np.concatenate(rows), vmap[np.concatenate(cols)])),
                        shape=(nr, 3 * n + 2)).tocsr()
         cost = np.zeros(3 * n + 2)
         cost[3 * n], cost[3 * n + 1] = 1.0, w_el
         bnd = np.zeros((3 * n + 2, 2))
         bnd[:3 * n] = (-1.0, 1.0)
-        if freeze_angles:
-            bnd[2:3 * n:3] = 0.0
+        bnd[3 * np.flatnonzero(fz) + 2] = 0.0
         bnd[3 * n] = (-4.0, 4.0)
         bnd[3 * n + 1] = (0.0, np.inf)
         res = linprog(cost, A_ub=A, b_ub=np.concatenate(rhs), bounds=bnd, method="highs",
@@ -121,7 +164,7 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
             if r < 1e-15 or failures >= 3:
                 break
             continue
-        z = res.x
+        z = res.x[vmap]
         Q2 = Q + r * z[:3 * n].reshape(n, 3)
         L2 = L + r * z[3 * n]
         i2, j2 = close_pairs(Q2)
@@ -138,5 +181,8 @@ def polish(P, max_iter=60, r0=0.05, freeze_angles=False, time_limit=None):
         else:
             r *= 0.4
         if r < 1e-13 or 0 <= pred < 1e-15:
+            break
+        trail.append(merit)
+        if give_up_above is not None and len(trail) > 8 and merit - 4 * (trail[-6] - merit) > give_up_above:
             break
     return Q, container_side(Q), viol

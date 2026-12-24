@@ -1,0 +1,20 @@
+{"algorithm": "grow", "n0": 152, "L0": 12.830718800976658, "n": 152, "seed": 24, "tries": 127, "polishes": 1, "steps": [], "gain": 0.0, "runtime_s": 40.1}
+{"algorithm": "grow", "n0": 171, "L0": 13.571428571428621, "n": 171, "seed": 26, "tries": 128, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.2}
+{"algorithm": "grow", "n0": 153, "L0": 12.893954634237275, "n": 153, "seed": 25, "tries": 68, "polishes": 34, "steps": [], "gain": 0.0, "runtime_s": 40.3}
+{"algorithm": "grow", "n0": 55, "L0": 7.972240056626386, "n": 55, "seed": 27, "tries": 101, "polishes": 68, "steps": [], "gain": 0.0, "runtime_s": 40.5}
+{"algorithm": "grow", "n0": 50, "L0": 7.5714285714285845, "n": 50, "seed": 29, "tries": 167, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.0}
+{"algorithm": "grow", "n0": 53, "L0": 7.822875655532309, "n": 54, "seed": 30, "tries": 143, "polishes": 24, "steps": [[54, 7.893954634237255, 7.861529964586712]], "gain": 0.004412438651229866, "runtime_s": 40.1}
+{"algorithm": "grow", "n0": 198, "L0": 14.57142857143, "n": 198, "seed": 28, "tries": 130, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.3}
+{"algorithm": "grow", "n0": 54, "L0": 7.893954634237255, "n": 54, "seed": 31, "tries": 126, "polishes": 53, "steps": [], "gain": 0.0, "runtime_s": 40.1}
+{"algorithm": "grow", "n0": 227, "L0": 15.57142857143, "n": 227, "seed": 32, "tries": 124, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.1}
+{"algorithm": "grow", "n0": 236, "L0": 15.89395463424, "n": 236, "seed": 34, "tries": 100, "polishes": 43, "steps": [], "gain": 0.0, "runtime_s": 40.1}
+{"algorithm": "grow", "n0": 178, "L0": 13.88096037156, "n": 178, "seed": 33, "tries": 115, "polishes": 39, "steps": [], "gain": 0.0, "runtime_s": 40.3}
+{"algorithm": "grow", "n0": 258, "L0": 16.571428571429998, "n": 258, "seed": 35, "tries": 105, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.6}
+{"algorithm": "grow", "n0": 235, "L0": 15.84666719285, "n": 235, "seed": 36, "tries": 120, "polishes": 2, "steps": [], "gain": 0.0, "runtime_s": 40.0}
+{"algorithm": "grow", "n0": 70, "L0": 8.89395463424, "n": 70, "seed": 38, "tries": 138, "polishes": 60, "steps": [], "gain": 0.0, "runtime_s": 40.3}
+{"algorithm": "grow", "n0": 69, "L0": 8.827201517875064, "n": 69, "seed": 37, "tries": 136, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.4}
+{"algorithm": "grow", "n0": 302, "L0": 17.89395463424, "n": 302, "seed": 39, "tries": 84, "polishes": 40, "steps": [], "gain": 0.0, "runtime_s": 40.3}
+{"algorithm": "grow", "n0": 85, "L0": 9.768786584526586, "n": 85, "seed": 40, "tries": 157, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.4}
+{"algorithm": "grow", "n0": 364, "L0": 19.57142857143, "n": 364, "seed": 42, "tries": 121, "polishes": 0, "steps": [], "gain": 0.0, "runtime_s": 40.0}
+{"algorithm": "grow", "n0": 88, "L0": 9.89395468058027, "n": 88, "seed": 41, "tries": 121, "polishes": 46, "steps": [], "gain": 0.0, "runtime_s": 40.4}
+{"algorithm": "grow", "n0": 87, "L0": 9.846667192843508, "n": 87, "seed": 43, "tries": 148, "polishes": 9, "steps": [], "gain": 0.0, "runtime_s": 40.3}
