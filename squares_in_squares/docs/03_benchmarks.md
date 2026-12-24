@@ -72,4 +72,4 @@ the LP solver, since fixed with a per-solve time limit). Pass 2: the 23 sizes st
 ## 24 December
 
 Certified by the official metric with no puzzle rejected: 22.7266 (02:30 UTC), 22.6191 (06:05), 22.5657 (09:40),
-22.5295 (13:15), 22.4711 (19:05), **22.4439** (23:30). Details per range and per method are in `05_large_n_research.md`.
+22.5295 (13:15), 22.4711 (19:05), **22.4439** (23:05). Details per range and per method are in `05_large_n_research.md`.

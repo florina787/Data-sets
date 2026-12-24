@@ -100,7 +100,7 @@ At 13:15 UTC the official metric gives **22.529525580870**, none rejected.
 At 19:05 UTC the official metric gives **22.471108850279**, none rejected: 1-50 4.1694, 51-300 7.7080,
 301-1000 10.5937. 201 puzzles are better than at 13:15 and none is worse.
 
-At 23:30 UTC the official metric gives **22.443922649879**, none rejected.
+At 23:05 UTC the official metric gives **22.443922649879**, none rejected.
 
 ## Defects found on the way
 
