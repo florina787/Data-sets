@@ -70,6 +70,8 @@ Later the same day (06:05 UTC) the official metric gives **22.619098500539**, ag
 At 09:40 UTC the official metric gives **22.565675403339**, none rejected: 1-50 4.1694, 51-300 7.7361,
 301-1000 10.6602.
 
+At 13:15 UTC the official metric gives **22.529525580870**, none rejected.
+
 ## Defects found on the way
 
 * `polish` could stop with overlaps of 1e-8 to 3e-6 at large n, and callers threw those results away: 203 of
