@@ -73,6 +73,13 @@ class Ledger:
   def spent(self) -> float:
     return self.data["spent_usd"]
 
+  def remaining(self) -> float | None:
+    """Budget not yet spent or reserved; None without a limit. Advertised to the harness for pacing."""
+    if self.limit is None:
+      return None
+    with self.lock:
+      return max(0.0, self.limit - self.data["spent_usd"] - self.reserved)
+
   def price(self, model: str):
     return self.prices.get(model) or price_for(model)
 
@@ -220,6 +227,9 @@ class Gateway(BaseHTTPRequestHandler):
         self.send_response(resp.status)
         self.send_header("Content-Type", resp.headers.get("Content-Type", "application/json"))
         self.send_header("Transfer-Encoding", "chunked")
+        left = LEDGER.remaining() if charged(path) else None
+        if left is not None:  # lets the harness pace itself; the remainder of the run's budget, not the account's
+          self.send_header("X-Regius-Budget-Remaining-Usd", f"{left:.4f}")
         self.end_headers()
         while True:
           chunk = resp.read1(65536)  # an upstream failure here leaves `complete` False

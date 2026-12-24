@@ -2,7 +2,7 @@
 
 Task-independent: it knows nothing about any particular task, answer or grader.
 
-  python3 inspect_tool.py mine <project_dir> <out_dir>
+  python3 inspect_tool.py mine <project_dir> <out_dir> [<instruction_file>]
       Extracts normative statements ("shall", "must", "maximum", "not exceed", ...) with a clause guess from
       the project documents into <out_dir>/requirement_candidates.tsv, and lines that mention supersession or
       cancellation into <out_dir>/supersession_hints.tsv. Prints a JSON summary.
@@ -141,59 +141,112 @@ def file_text(path: str, data: bytes | None = None) -> str:
 
 
 # ---------- mining ----------
-def mine(root: str, out_dir: str) -> dict:
+STATUS_PATH = re.compile(r"(supersed|cancel|withdrawn|obsolete|void|archive|old[/_-]|_old\b|retired)", re.I)
+REFERENCE_PATH = re.compile(r"(^|/)(reference|references|ref|background|informative|info|library)(/|$)", re.I)
+
+
+def doc_ids(rel: str) -> set[str]:
+  """Identifiers of a document (from its file name) that another document would use to cite it."""
+  stem = os.path.splitext(os.path.basename(rel))[0]
+  toks = doc_tokens(stem) | doc_tokens(stem.replace("_", " "))
+  # keep identifier-like tokens only: a digit signature, or a token mixing letters and digits
+  return {t for t in toks if t.startswith("#") or (any(c.isdigit() for c in t) and any(c.isalpha() for c in t))}
+
+
+def authority(rel: str) -> str:
+  if STATUS_PATH.search(rel):
+    return "superseded-or-cancelled?"
+  if REFERENCE_PATH.search(rel):
+    return "reference?"
+  return ""
+
+
+def mine(root: str, out_dir: str, instruction: str | None = None) -> dict:
+  """Two passes: extract every document's text, then rank documents by authority and write the index.
+
+  Ranking is a hint for the model, never a verdict: (1) documents named in the task instruction,
+  (2) documents cited by more other project documents, (3) the rest; documents whose path marks them as
+  superseded/cancelled or reference-only go last and are labelled.
+  """
   os.makedirs(out_dir, exist_ok=True)
+  texts: dict[str, str] = {}
+  all_files: list[str] = []
+  for dirpath, dirnames, files in os.walk(root):
+    dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS and not d.startswith(".")]
+    for name in sorted(files):
+      path = os.path.join(dirpath, name)
+      rel = os.path.relpath(path, root)
+      all_files.append(rel)
+      try:
+        if os.path.getsize(path) > MAX_BYTES:
+          continue
+      except OSError:
+        continue
+      text = file_text(path)
+      if text.strip():
+        texts[rel] = text
+  instr = ""
+  if instruction and os.path.exists(instruction):
+    with open(instruction, errors="replace") as fh:
+      instr = fh.read()
+  # citations: which other documents (and the instruction) mention each document's identifiers
+  tok_cache = {rel: doc_tokens(t) for rel, t in texts.items()}
+  instr_toks = doc_tokens(instr) if instr else set()
+  rank: dict[str, dict] = {}
+  for rel in all_files:
+    ids = doc_ids(rel)
+    cited_by = sum(1 for other, toks in tok_cache.items() if other != rel and ids and ids & toks)
+    rank[rel] = {"authority": authority(rel), "cited_by": cited_by,
+                 "in_instruction": bool(ids and ids & instr_toks)}
+
+  def order(rel: str):
+    r = rank.get(rel, {})
+    return (bool(r.get("authority")), not r.get("in_instruction"), -r.get("cited_by", 0), rel)
+
   cand_path = os.path.join(out_dir, "requirement_candidates.tsv")
   hint_path = os.path.join(out_dir, "supersession_hints.tsv")
-  per_doc, doc_hints, docs, n_hints, all_files = {}, {}, 0, 0, []
+  per_doc, doc_hints, n_hints = {}, {}, 0
   with open(cand_path, "w", newline="") as cf, open(hint_path, "w", newline="") as hf:
     cw, hw = csv.writer(cf, delimiter="\t"), csv.writer(hf, delimiter="\t")
-    cw.writerow(["document", "line", "clause_guess", "statement"])
+    cw.writerow(["document", "authority_hint", "line", "clause_guess", "statement"])
     hw.writerow(["document", "line", "text"])
-    for dirpath, dirnames, files in os.walk(root):
-      dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS and not d.startswith(".")]
-      for name in sorted(files):
-        path = os.path.join(dirpath, name)
-        all_files.append(os.path.relpath(path, root))
-        try:
-          if os.path.getsize(path) > MAX_BYTES:
-            continue
-        except OSError:
+    for rel in sorted(texts, key=order):
+      rule = STRONG if os.path.splitext(rel)[1].lower() in DATA_EXT else NORMATIVE
+      clause, hints = "", 0
+      for i, raw in enumerate(texts[rel].splitlines(), 1):
+        line = " ".join(raw.split())
+        if not line:
           continue
-        text = file_text(path)
-        if not text.strip():
-          continue
-        docs += 1
-        rel = os.path.relpath(path, root)
-        hints_before = n_hints
-        clause = ""
-        for i, raw in enumerate(text.splitlines(), 1):
-          line = " ".join(raw.split())
-          if not line:
-            continue
-          m = CLAUSE.match(line)
-          if m:
-            clause = m.group(1)
-          rule = STRONG if os.path.splitext(name)[1].lower() in DATA_EXT else NORMATIVE
-          if rule.search(line) and len(line) >= 15:
-            cw.writerow([rel, i, clause, line[:300]])
-            per_doc[rel] = per_doc.get(rel, 0) + 1
-          if SUPERSEDE.search(line):
-            hw.writerow([rel, i, line[:300]])
-            n_hints += 1
-        doc_hints[rel] = n_hints - hints_before
-  top = sorted(per_doc.items(), key=lambda kv: -kv[1])
+        m = CLAUSE.match(line)
+        if m:
+          clause = m.group(1)
+        if rule.search(line) and len(line) >= 15:
+          cw.writerow([rel, rank[rel]["authority"], i, clause, line[:300]])
+          per_doc[rel] = per_doc.get(rel, 0) + 1
+        if SUPERSEDE.search(line):
+          hw.writerow([rel, i, line[:300]])
+          hints += 1
+      doc_hints[rel] = hints
+      n_hints += hints
   with open(os.path.join(out_dir, "project_files.txt"), "w") as fh:
     fh.write("\n".join(all_files) + "\n")
   docs_path = os.path.join(out_dir, "requirement_documents.tsv")
   with open(docs_path, "w", newline="") as fh:
     w = csv.writer(fh, delimiter="\t")
-    w.writerow(["document", "requirement_statements", "supersession_mentions"])
-    for doc in sorted(set(per_doc) | {d for d, n in doc_hints.items() if n}):
-      w.writerow([doc, per_doc.get(doc, 0), doc_hints.get(doc, 0)])
-  return {"documents_scanned": docs, "documents_with_requirements": len(per_doc),
-          "requirement_statements": sum(per_doc.values()), "supersession_hint_lines": n_hints,
-          "top_documents": top[:15], "candidates": cand_path, "hints": hint_path, "documents": docs_path}
+    w.writerow(["document", "named_in_instruction", "cited_by_other_documents", "authority_hint",
+                "requirement_statements", "supersession_mentions"])
+    for rel in sorted(all_files, key=order):
+      r = rank[rel]
+      w.writerow([rel, "yes" if r["in_instruction"] else "", r["cited_by"], r["authority"],
+                  per_doc.get(rel, 0), doc_hints.get(rel, 0)])
+  governing = [d for d in per_doc if not rank[d]["authority"]]
+  return {"documents_scanned": len(texts), "documents_with_requirements": len(per_doc),
+          "requirement_statements": sum(per_doc.values()),
+          "statements_in_unlabelled_documents": sum(per_doc[d] for d in governing),
+          "labelled_superseded_or_reference": sorted(d for d in all_files if rank[d]["authority"])[:30],
+          "supersession_hint_lines": n_hints,
+          "top_documents": [[d, per_doc.get(d, 0)] for d in sorted(per_doc, key=order)[:15]],
+          "candidates": cand_path, "hints": hint_path, "documents": docs_path}
 
 
 # ---------- inspection ----------
@@ -288,7 +341,7 @@ def inspect(path: str, candidates: str | None = None) -> dict:
       for doc, n in sorted(cand_docs.items(), key=lambda kv: -kv[1]):
         stem = os.path.splitext(os.path.basename(doc))[0]
         toks = doc_tokens(stem.replace("_", " ")) | doc_tokens(stem)
-        if toks and not toks & cited_toks:
+        if toks and not toks & cited_toks and not authority(doc):
           uncited.append([doc, n])
       p["register"]["documents_with_requirements_never_cited"] = uncited[:25]
       file_toks = set()
@@ -311,7 +364,7 @@ def inspect(path: str, candidates: str | None = None) -> dict:
 
 def main(argv: list[str]) -> int:
   if len(argv) >= 3 and argv[0] == "mine":
-    print(json.dumps(mine(argv[1], argv[2])))
+    print(json.dumps(mine(argv[1], argv[2], argv[3] if len(argv) > 3 else None)))
     return 0
   if len(argv) >= 2 and argv[0] == "inspect":
     print(json.dumps(inspect(argv[1], argv[2] if len(argv) > 2 else None)))

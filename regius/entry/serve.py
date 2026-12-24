@@ -35,6 +35,10 @@ RESULT_CHARS = int(os.environ.get("REGIUS_RESULT_CHARS", "12000"))  # a longer t
 CUT_KEEP = 1_500           # what an old tool result keeps once the context is full
 RETRY_WAITS = (5, 15, 30, 60, 120, 120, 240)
 MAX_NUDGES = 4
+FRESH_EVERY = 10          # calls between in-run deliverable freshness checks
+STALE_CALLS = int(os.environ.get("REGIUS_STALE_CALLS", "25"))  # calls without a rebuild before REGIUS insists
+MASK_STEP = 60_000        # after a collapse, the prompt must grow this much more before the next one
+BUDGET_HEADER = "X-Regius-Budget-Remaining-Usd"  # sent by tools/gemini_gateway.py in capped dev runs
 REVIEW_ROUNDS = int(os.environ.get("REGIUS_REVIEW_ROUNDS", "2"))  # release reviews before accepting flags
 TOOL_DIR = "/tmp/regius"
 INSPECT_SRC = Path(__file__).with_name("inspect_tool.py")
@@ -154,7 +158,14 @@ def _post(payload: dict[str, Any], timeout: float) -> dict[str, Any]:
                                {"Content-Type": "application/json", "x-goog-api-key": KEY})
   try:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-      return json.loads(resp.read())
+      data = json.loads(resp.read())
+      remaining = resp.headers.get(BUDGET_HEADER)
+      if remaining is not None and isinstance(data, dict):
+        try:
+          data["_regius_budget_remaining"] = float(remaining)
+        except ValueError:
+          pass
+      return data
   except urllib.error.HTTPError as exc:
     raise ModelError(exc.code, exc.read().decode("utf-8", "replace")) from None
   except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
@@ -240,6 +251,10 @@ class Regius:
     self.mined = False  # requirement candidates written to TOOL_DIR in the task container
     self.reviews = 0
     self.open_flags: list[str] = []
+    self.remote_budget: list[float] = []  # [remaining at first answer, latest remaining] from the gateway
+    self.mask_at = MASK_AT_TOKENS
+    self.mask_pending = False
+    self.fresh = {"mtime": {}, "changed_at": 0, "nagged_at": 0}
 
   async def log(self, text: str) -> None:
     await self.session.log(f"[REGIUS] {text}")
@@ -320,8 +335,10 @@ class Regius:
     """Copies the inspector into the container and extracts normative statements and supersession hints."""
     try:
       await self.session.write_file(f"{TOOL_DIR}/inspect_tool.py", INSPECT_SRC.read_text())
+      await self.session.write_file(f"{TOOL_DIR}/instruction.md", self.session.instruction)
       root = self.project_root(paths)
-      r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py mine {shlex.quote(root)} {TOOL_DIR}", 300)
+      r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py mine {shlex.quote(root)} {TOOL_DIR} "
+                                  f"{TOOL_DIR}/instruction.md", 300)
       summary = json.loads((r.get("output") or "").strip().splitlines()[-1])
     except (taskbridge.TaskError, OSError, ValueError, IndexError) as exc:
       await self.log(f"requirement mining skipped: {str(exc)[:200]}")
@@ -332,8 +349,9 @@ class Regius:
                    f"{summary.get('supersession_hint_lines')} supersession hints")
     return (f" REGIUS evidence index (machine-extracted, unverified): {summary.get('requirement_statements')} "
             f"normative statements from {summary.get('documents_with_requirements')} documents are in "
-            f"{TOOL_DIR}/requirement_candidates.tsv (document, line, clause_guess, statement); per-document counts "
-            f"in {TOOL_DIR}/requirement_documents.tsv; {summary.get('supersession_hint_lines')} lines mentioning "
+            f"{TOOL_DIR}/requirement_candidates.tsv (document, line, clause_guess, statement); documents ranked by "
+            f"authority (named in the task, cited by other documents; superseded/reference labelled) in "
+            f"{TOOL_DIR}/requirement_documents.tsv; {summary.get('supersession_hint_lines')} lines mentioning "
             f"supersession or cancellation in {TOOL_DIR}/supersession_hints.tsv. Use them to find governing "
             f"requirements and to settle which documents are in force; confirm each in its source before relying on it.")
 
@@ -485,12 +503,56 @@ class Regius:
           n += 1
     return n
 
+  def budget_fraction(self) -> float | None:
+    """Share of the cost budget used: the harness's own limit, else the gateway's advertised remainder."""
+    if self.budget is not None and self.budget.limit is not None:
+      return self.budget.fraction_used()
+    if self.remote_budget and self.remote_budget[0] > 0:
+      return max(0.0, 1.0 - self.remote_budget[1] / self.remote_budget[0])
+    return None
+
+  async def freshness(self) -> str:
+    """In-run check: has any named deliverable been rewritten recently? Returns a reminder or ""."""
+    paths = self.deliverables()
+    if not paths:
+      return ""
+    cmd = "stat -c '%Y %n' " + " ".join(shlex.quote(p) for p in paths) + " 2>/dev/null"
+    try:
+      r = await self.session.exec(cmd, 30)
+    except taskbridge.TaskError:
+      return ""
+    mtimes = {}
+    for line in (r.get("output") or "").splitlines():
+      stamp, _, name = line.partition(" ")
+      if stamp.isdigit():
+        mtimes[name] = int(stamp)
+    if mtimes != self.fresh["mtime"]:
+      self.fresh["mtime"], self.fresh["changed_at"] = mtimes, self.calls
+      return ""
+    idle = self.calls - self.fresh["changed_at"]
+    if idle < STALE_CALLS or self.calls - self.fresh["nagged_at"] < STALE_CALLS:
+      return ""
+    self.fresh["nagged_at"] = self.calls
+    flags = await self.review()
+    await self.log(f"freshness: deliverables not rewritten for {idle} calls; {len(flags)} review flag(s)")
+    text = (f"REGIUS freshness check: the deliverables have not been rewritten for {idle} model calls. The file "
+            "on disk is what gets graded if the run ends now. Rebuild every deliverable from your current "
+            "results (partial is fine), then continue.")
+    if flags:
+      text += " Current state of the file on disk:\n- " + "\n- ".join(flags[:6])
+    return text
+
   async def report_usage(self, data: dict[str, Any]) -> None:
     u = data.get("usageMetadata") or {}
     out = int(u.get("candidatesTokenCount", 0)) + int(u.get("thoughtsTokenCount", 0))
     inp = int(u.get("promptTokenCount", 0))
     if self.budget is not None:
       self.budget.charge(u)
+    remaining = data.get("_regius_budget_remaining")
+    if isinstance(remaining, float):
+      if not self.remote_budget:
+        self.remote_budget = [remaining, remaining]
+      self.remote_budget[1] = remaining
     self.tokens[0] += inp
     self.tokens[1] += out
     await self.session.usage(MODEL, inp, out, int(u.get("cachedContentTokenCount", 0)))
@@ -518,7 +580,8 @@ class Regius:
     while True:
       left = self.session.time_left()
       out_of_time = left is not None and left < WRAP_UP_SEC
-      out_of_budget = self.budget.limit is not None and self.budget.fraction_used() >= WRAP_BUDGET_AT
+      used = self.budget_fraction()
+      out_of_budget = used is not None and used >= WRAP_BUDGET_AT
       wrap_up = out_of_time or out_of_budget
       ask = WRAP_UP if out_of_time else WRAP_UP_BUDGET
       if wrap_up and self.contents[-1]["parts"][-1].get("text") not in (WRAP_UP, WRAP_UP_BUDGET):
@@ -639,14 +702,24 @@ class Regius:
                             + ", ".join(missing) + ". Before further analysis, create each one now at that exact "
                             "path in the required format (placeholder content is acceptable for now; replace it "
                             "before release), so that a valid file exists if time or the model runs out."})
-      if (not protected and self.budget.limit is not None and self.budget.fraction_used() >= PROTECT_AT):
+      used = self.budget_fraction()
+      if not protected and used is not None and used >= PROTECT_AT:
         protected = True
-        await self.log(f"PROTECT mode: {self.budget.summary()}")
-        responses.append({"text": PROTECT.format(pct=100 * self.budget.fraction_used())})
+        await self.log(f"PROTECT mode: {100 * used:.0f}% of the budget used")
+        responses.append({"text": PROTECT.format(pct=100 * used)})
+        self.fresh["nagged_at"] = -STALE_CALLS  # the next freshness check may insist at once
+      if skeleton_ok and self.calls % FRESH_EVERY == 0:
+        reminder = await self.freshness()
+        if reminder:
+          responses.append({"text": reminder})
       self.contents.append({"role": "user", "parts": responses})
-      if MASK_AT_TOKENS and self.last_prompt[0] >= MASK_AT_TOKENS:
+      if self.mask_pending:  # first prompt size after a collapse sets the next threshold (hysteresis)
+        self.mask_at = max(MASK_AT_TOKENS, self.last_prompt[0] + MASK_STEP)
+        self.mask_pending = False
+      elif MASK_AT_TOKENS and self.last_prompt[0] >= self.mask_at:
         n = self.mask_old_results()
         if n:
+          self.mask_pending = True
           await self.log(f"context: collapsed {n} older tool result(s)")
 
 

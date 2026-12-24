@@ -1,0 +1,4 @@
+run_id,cost_usd,input_cost_usd,output_cost_usd,cache_miss_extra_usd,cut_off_calls,cut_off_cost_usd,prompt_tokens_end,model_calls,wall_s,usd_per_call,over_reservation_usd
+pilot1-t1,6.9127,4.32,2.60,2.11,6,1.55,238986,152,1505,0.0455,0
+pilot1-t2,3.4447,2.47,0.96,0.67,0,0,166954,116,1479,0.0297,0
+pilot2-t1,5.9589,,,2.01,3,,231524,122,1102,0.0488,0.1036
