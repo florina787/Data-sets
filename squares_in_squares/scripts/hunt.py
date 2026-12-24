@@ -71,7 +71,7 @@ def job(a):
     budget = 50.0
     if kind == "new":
         K, eps, tol, start, lo, hi = arg
-        c, p, hist = evolve(K, K - eps, tol, rng, pop=6, rounds=3, iters=8000, start=start, lo=lo, hi=hi)
+        c, p, hist = evolve(K, K - eps, tol, rng, pop=10 if eps > .25 else 6, rounds=6 if eps > .25 else 3, iters=8000, start=start, lo=lo, hi=hi)
         n = min(c, 1000)
         r.update(K=K, eps=eps, tol=tol, surplus=c - (K - 1) ** 2, params=[round(x, 9) for x in p],
                  angles_deg=[round(math.degrees(p[0]), 2), round(math.degrees(p[5]), 2)], history=hist)
@@ -116,7 +116,7 @@ def job(a):
         P, L = arg
         r.update(n0=len(P), L0=L)
     r["behind0"] = behind(len(P), L)
-    if kind != "refine" and r["behind0"] > (GATE if kind == "new" else STRETCH_GATE):  # growing these gave a tenth of the yield (docs/05)
+    if kind != "refine" and r["behind0"] > (GATE + .5 * (r.get("eps", 0) > .25) if kind == "new" else STRETCH_GATE):  # growing these gave a tenth of the yield (docs/05)
         return {**r, "n": len(P), "L": L, "runtime_s": round(time.time() - t, 1)}
     P, L, r["grow"] = grow(P, L, rng, budget, offer, patience=35)
     if behind(len(P), L) < 2.5:
@@ -148,6 +148,7 @@ def main():
     ap.add_argument("--round", type=int, default=24)
     ap.add_argument("--refine", type=float, default=.4, help="share of refinement jobs")
     ap.add_argument("--stretch", type=float, default=0, help="share of stretching jobs")
+    ap.add_argument("--eps", type=float, nargs=2, help="range of K - side for new seeds")
     ap.add_argument("--seed-base", type=int, default=10 ** 6, help="distinct per machine")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     a = ap.parse_args()
@@ -212,7 +213,7 @@ def main():
             seed += 1
         while len(jobs) < a.round:
             K = int(rng.choice(a.k))
-            eps = round(rng.uniform(.005, .2) if rng.random() < .85 else rng.uniform(.2, .35), 5)
+            eps = round(rng.uniform(*a.eps) if a.eps else rng.uniform(.005, .2) if rng.random() < .85 else rng.uniform(.2, .35), 5)
             near = sorted((abs(k - K) + abs(e - eps) / .02 - .4 * (s + k * e) + rng.exponential(.5), i)
                           for i, (k, e, s, _) in enumerate(arch) if abs(k - K) <= 3 and abs(e - eps) < .06)
             start = [arch[i][3] for _, i in near[:6]] if rng.random() < .7 else []

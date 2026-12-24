@@ -47,6 +47,9 @@ the moves. In stretch4, 22 of 729 polished stretched seeds and 47 of 568 spliced
 before any growth (splices often repeat each other). Growing a seed more than half a square behind gained
 almost nothing (0.0004 of 0.035 in stretch2, 0 of 0.032 in stretch4), so such seeds are now dropped.
 
+* **Sides 0.25-0.5 below an integer.** With longer annealing, fresh fault-line seeds start 0.7-1.4 squares behind
+  for K = 29-30 and 0.27-0.29, 3-4 behind for K = 26-27, and find no surplus squares above about 0.41.
+
 These moves use only our own packings. We do not know whether other entrants use the same ones.
 
 ## Ablations
@@ -96,6 +99,8 @@ At 13:15 UTC the official metric gives **22.529525580870**, none rejected.
 
 At 19:05 UTC the official metric gives **22.471108850279**, none rejected: 1-50 4.1694, 51-300 7.7080,
 301-1000 10.5937. 201 puzzles are better than at 13:15 and none is worse.
+
+At 23:30 UTC the official metric gives **22.443922649879**, none rejected.
 
 ## Defects found on the way
 
