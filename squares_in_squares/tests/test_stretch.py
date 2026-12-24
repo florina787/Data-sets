@@ -47,3 +47,12 @@ def test_seeds_fit_and_overlap_is_bounded(pack):
         assert abs(side - L - info["m"]) < 1e-9
         assert min_gap(X) > -.0201
         assert container_side(X) < side + .0401
+
+
+def test_splice_of_two_parents(pack):
+    from sis.stretch import splice
+    seeds = splice(pack, [("self", pack)], np.random.default_rng(2), tries=400)
+    assert seeds
+    for n, side, X, info in seeds:
+        assert len(X) == n and info["partner"] == "self"
+        assert min_gap(X) > -.0201 and container_side(X) < side + .0401

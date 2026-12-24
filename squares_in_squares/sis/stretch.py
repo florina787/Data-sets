@@ -215,3 +215,56 @@ def stretch(P, rng, tries=1500, tol=.02, k_min=8, k_max=31, top=6):
         X[:, 2] = normalize_angles(X[:, 2])
         seeds.append((len(X), K + m + f, X, dict(m=m, value=round(v, 3), D0=D0, D=len(X) - W * H, cuts=(e1, e2))))
     return seeds
+
+
+def splice(P, others, rng, tries=150, tol=.02, k_min=8, k_max=31, top=12):
+    """Crossover: the lower-left part of P joined to the upper-right part of another
+    packing with nearly the same f, moved by (m, m). others: iterable of
+    (name, packing). Same output as ``stretch``; info also names the partner."""
+    P, K, f = frame(P)
+    if f < 1e-6:
+        return []
+    al, D0, out = angles(P), len(P) - K * K, []
+    u45 = (P[:, 0] + P[:, 1])[np.abs(P[:, 2]) > .1]
+    if len(u45) == 0:
+        return []
+    band = P[np.abs(P[:, 2]) > .1]
+    for name, Q in others:
+        Q, KQ, fq = frame(Q)
+        f2 = max(f, fq)
+        for flip in (False, True):
+            if flip:
+                Q = np.column_stack([Q[:, 1], Q[:, 0], -Q[:, 2]])
+            tb = Q[np.abs(Q[:, 2]) > .1]
+            if len(tb) == 0:
+                break
+            best = None
+            for _ in range(tries):
+                # aim the shift so that some band square of Q lands on one of P
+                a, b = band[rng.integers(len(band))], tb[rng.integers(len(tb))]
+                if abs(normalize_angles(a[2] - b[2])) > .12:
+                    continue
+                d = a[:2] - b[:2]
+                m = int(round(d.mean()))
+                if abs(d[0] - d[1]) > 2 or not k_min <= KQ + m <= k_max:
+                    continue
+                al1 = al[rng.integers(len(al))]
+                c = a[0] * math.cos(al1) + a[1] * math.sin(al1) + rng.uniform(-.6, .6)
+                u = P[:, 0] * math.cos(al1) + P[:, 1] * math.sin(al1)
+                R = Q + [m, m, 0]
+                lo, hi = P[u < c], R[R[:, 0] * math.cos(al1) + R[:, 1] * math.sin(al1) >= c]
+                part = np.r_[np.zeros(len(lo), np.int64), np.ones(len(hi), np.int64)]
+                # joins at the very ends of a band would only copy a parent
+                if min((np.abs(lo[:, 2]) > .1).sum(), (np.abs(hi[:, 2]) > .1).sum()) < .15 * (len(band) + len(tb)) / 2:
+                    continue
+                W = KQ + m
+                X, n, over = _assemble(np.vstack([lo, hi]), part, W, W, f2, tol)
+                v = n - W * W - 4 * over
+                if best is None or v > best[0]:
+                    best = (v, m, W, X, n, over, al1, c)
+            if best is not None:
+                v, m, W, X, n, over, al1, c = best
+                X[:, 2] = normalize_angles(X[:, 2])
+                out.append((n, W + f2, X, dict(m=W - K, value=round(v, 3), D0=D0, D=n - W * W, partner=name,
+                                               cuts=(((m, m), al1, c), None))))
+    return out
