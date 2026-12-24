@@ -2,9 +2,11 @@
 
     python scripts/hunt.py --name hunt1 --minutes 100 [--k 12-32]
 
-Two kinds of job share the cores:
+Three kinds of job share the cores:
   new     pick a box (K, eps), evolve fault-line parameters (sis/fault.py),
           polish, then grow and compress (sis/grow.py);
+  stretch carry a good packing to another box size (sis/stretch.py), then polish,
+          grow and compress;
   refine  continue growing/compressing a stored packing, ours or a near miss.
 Refinement picks by a bandit score: how far a packing is behind our side, in
 squares, minus the progress past refinements of similar packings made.
@@ -33,9 +35,11 @@ from experiment import parse_range  # noqa: E402
 from sis.bank import Bank  # noqa: E402
 from sis.fault import evolve, realise  # noqa: E402
 from sis.gadgets import gadget_table  # noqa: E402
+from sis.geometry import container_side  # noqa: E402
 from sis.grow import compress, grow  # noqa: E402
 from sis.polish import polish  # noqa: E402
 from sis.score import puzzle_score, total_score  # noqa: E402
+from sis.stretch import stretch  # noqa: E402
 
 A = NAME = None
 GATE = 1.9  # squares behind ours at which a polished seed is not grown
@@ -76,11 +80,33 @@ def job(a):
         if v > 1e-9:
             return {**r, "n": n, "L": L, "runtime_s": round(time.time() - t, 1), "error": f"violation {v}"}
         offer(P, L)
+    elif kind == "stretch":
+        P0, r["source"] = arg
+        r.update(n0_source=len(P0), L_source=container_side(P0))
+        S = [(behind(min(n, 1000), L) + rng.gumbel(0, .35), n, L, X, i)
+             for n, L, X, i in stretch(P0, rng, tries=3000, tol=float(rng.choice([.01, .02, .03])))
+             if n > (i["m"] + math.floor(r["L_source"] + 1e-9)) ** 2]
+        S.sort(key=lambda z: z[0])
+        got, seen = [], set()
+        for _, n, L, X, i in S:
+            if i["m"] in seen or len(seen) == 4 or behind(min(n, 1000), L) > 2.6:
+                continue
+            seen.add(i["m"])
+            Q, L2, v = polish(X[:1000], max_iter=40, r0=.02, weld=True, time_limit=40)
+            if v < 1e-9:
+                offer(Q, L2)
+                got.append((behind(len(Q), L2), len(got), Q, L2, dict(i, behind_seed=behind(len(Q), L))))
+        r["seeds"] = [(len(g[2]), g[3], g[0], g[4]["m"], g[4]["value"]) for g in got]
+        got = [g for g in got if not 0 <= round(g[0], 3) < .004]  # one of our packings again
+        if not got:
+            return {**r, "n": len(P0), "L": r["L_source"], "runtime_s": round(time.time() - t, 1)}
+        _, _, P, L, r["stretch"] = min(got)
+        r["seed_s"] = round(time.time() - t, 1)
     else:
         P, L = arg
         r.update(n0=len(P), L0=L)
     r["behind0"] = behind(len(P), L)
-    if kind == "new" and r["behind0"] > GATE:  # growing these gave a tenth of the yield (docs/05)
+    if kind != "refine" and r["behind0"] > GATE:  # growing these gave a tenth of the yield (docs/05)
         return {**r, "n": len(P), "L": L, "runtime_s": round(time.time() - t, 1)}
     P, L, r["grow"] = grow(P, L, rng, budget, offer, patience=35)
     if behind(len(P), L) < 2.5:
@@ -111,6 +137,7 @@ def main():
     ap.add_argument("--k", type=parse_range, default=list(range(11, 33)))
     ap.add_argument("--round", type=int, default=24)
     ap.add_argument("--refine", type=float, default=.4, help="share of refinement jobs")
+    ap.add_argument("--stretch", type=float, default=0, help="share of stretching jobs")
     ap.add_argument("--seed-base", type=int, default=10 ** 6, help="distinct per machine")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     a = ap.parse_args()
@@ -118,11 +145,14 @@ def main():
     POOL.mkdir(exist_ok=True)
     out = ROOT / "results" / f"{a.name}.jsonl"
     arch, seed, tried, pool = [], a.seed_base, defaultdict(int), {}
+    used = defaultdict(int)
 
     def learn(r):
         if r.get("params"):
             arch.append((r["K"], r["eps"], r["surplus"], r["params"]))
         if r.get("algorithm") == "hunt":
+            if "source" in r:
+                used[r["source"]] += 1
             if "n0" in r:
                 tried[r["n0"], round(r["L0"], 6)] += 1
             if r.get("pool") and (POOL / r["pool"]).exists():
@@ -152,6 +182,16 @@ def main():
         for _, name, n in cand[:round(a.round * a.refine)]:
             P = A.packs[n] if name is None else np.load(POOL / name)
             jobs.append(("refine", seed, (P, A.side[n] if name is None else pool[name][1])))
+            seed += 1
+        # sources: a packing's distance behind ours, plus a charge for each earlier use
+        src = [(behind(n, L) + .5 * used[name] + rng.gumbel(0, .4), name) for name, (n, L) in pool.items()
+               if abs(L - round(L)) > 1e-6]
+        src += [(.5 * used[f"bank{n}/{A.side[n]:.6f}"] + rng.gumbel(0, .4), n) for n in bank.ns()
+                if n >= 60 and abs(bank.side(n) - A.side[n]) < 1e-7 and np.any(np.abs(A.packs[n][:, 2]) > .03)]
+        src.sort(key=lambda z: z[0])
+        for _, x in src[:round(a.round * a.stretch)]:
+            key = x if isinstance(x, str) else f"bank{x}/{A.side[x]:.6f}"
+            jobs.append(("stretch", seed, (np.load(POOL / x) if isinstance(x, str) else A.packs[x], key)))
             seed += 1
         while len(jobs) < a.round:
             K = int(rng.choice(a.k))
