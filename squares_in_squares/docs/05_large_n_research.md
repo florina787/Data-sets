@@ -123,11 +123,14 @@ At 12:15 UTC the official metric gives **22.379974216112**, none rejected: 1-50 
 At 16:31 UTC the official metric gives **22.365194217390**, none rejected: 1-50 4.1694, 51-300 7.6873,
 301-1000 10.5086. 167 puzzles are better than at 12:15 and none is worse.
 
+At 20:22 UTC the official metric gives **22.350621870435**, none rejected: 1-50 4.1694, 51-300 7.6835,
+301-1000 10.4978. 124 puzzles are better than at 16:31 and none is worse.
+
 **Independent runs.** A run that starts from a random third of the bank (`scripts/island.py`) develops other packings, and
 merging it back gives new partners. Kaggle, 200 minutes each, gain against the full bank's sides: three runs from about
 a third 0.0117, 0.0101, 0.0116 (stretch and refine seeds, before merging), one from the full bank 0.0060; next round, four
 from 85% of the bank 0.0014 to 0.0038. Local, 95 minutes: a third 0.0029, full bank with all
-partners 0.0026. The rounds started from different totals and each figure is one run, so this is a hint, not a proof.
+partners 0.0026; later runs from a third 0.0035 and from 15% 0.0031 (85 minutes). The rounds started from different totals and each figure is one run, so this is a hint, not a proof.
 Seeds built from scratch took over a third of the Kaggle jobs and gave almost nothing; they are now off.
 
 ## Defects found on the way
