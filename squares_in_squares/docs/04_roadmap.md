@@ -1,9 +1,9 @@
 # Roadmap
 
-## Position (2026-12-24)
+## Position (2026-12-25)
 
-Own packings only: **22.4439** certified, from 23.0199 a day earlier and 23.0554 at the start. Leader: 22.0209.
-Published merges: about 22.055. The remaining 0.42 to the best known sides is almost all above n = 120, spread
+Own packings only: **22.4296** certified, from 23.0199 two days earlier and 23.0554 at the start. Leader: 22.0209.
+Published merges: about 22.055. The remaining 0.41 to the best known sides is almost all above n = 120, spread
 evenly over box sizes and concentrated where the best known side is within 0.3 below an integer.
 
 ## To 17 January 2027 (milestone 1, winner only)

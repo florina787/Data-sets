@@ -14,6 +14,7 @@ independent implementation, using only gadgets cropped from our own packings.
 What we add is ``collisions=1``: a chain may contain colliding corners, which
 gives an overfull seed that the search then tries to relax into a real packing.
 """
+import json
 import math
 from pathlib import Path
 
@@ -298,7 +299,10 @@ def gadget_table(bank=None, n_max=N_MAX, base=None, pool=None):
                     A.add(P)
         more = bank.library() if base is None else {}
         if pool is not None:
-            more |= {f.name: f for f in sorted(Path(pool).glob("n*.npy")) if f.name not in A.used}
+            # build_library.py lists files that add nothing to the bank and the library
+            seen = Path(pool) / "seen.json"
+            skip = set(json.loads(seen.read_text())) if seen.exists() else set()
+            more |= {f.name: f for f in sorted(Path(pool).glob("n*.npy")) if f.name not in A.used and f.name not in skip}
         for name, P in more.items():
             P = np.load(P) if isinstance(P, Path) else P
             if min_gap(P) > -1e-9:

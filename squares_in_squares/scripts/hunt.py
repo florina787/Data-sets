@@ -7,6 +7,7 @@ Three kinds of job share the cores:
           polish, then grow and compress (sis/grow.py);
   stretch carry a good packing to another box size (sis/stretch.py), then polish,
           grow and compress;
+  comp    grow/compress a composition or closed form, by how many sizes use it;
   refine  continue growing/compressing a stored packing, ours or a near miss.
 Refinement picks by a bandit score: how far a packing is behind our side, in
 squares, minus the progress past refinements of similar packings made.
@@ -45,8 +46,8 @@ A = NAME = None
 MATES = {}  # name -> (packing, side): partners for splicing, loaded before each fork
 GATE = 1.9  # squares behind ours at which a polished seed is not grown
 STRETCH_GATE = .5  # the same for stretched seeds: beyond this, 71 of 154 jobs gave 1% of the gain
-WIDTHS = (.006, .015, .03)  # largest difference in eps between spliced packings
-MAX_MATES = 80
+WIDTHS = (.006, .006, .015)  # largest difference in eps between spliced packings (.03 gave half as much)
+MAX_MATES = 150
 MAX_VISITS = 2  # refinements of one packing
 POOL = ROOT / "results" / "pool"
 FAULT_TOLS = (1e-10, .005, .01, .015, .02)
@@ -137,6 +138,17 @@ def job(a):
     return r
 
 
+def leverage(n):
+    """Score gained over all sizes if n's packing were one square better."""
+    K = math.isqrt(n - 1)
+    f, D, g = A.side[n] - K, n - K * K, 0.0
+    for k in range(K, A.K + 1):
+        m = k * k + D
+        if m <= 1000 and A.side[m] > k + f - 1e-8:
+            g += 1 / (2 * A.side[m] * math.sqrt(m))
+    return g
+
+
 def safe(a):
     try:
         return job(a)
@@ -155,6 +167,7 @@ def main():
     ap.add_argument("--round", type=int, default=24)
     ap.add_argument("--refine", type=float, default=.4, help="share of refinement jobs")
     ap.add_argument("--stretch", type=float, default=0, help="share of stretching jobs")
+    ap.add_argument("--comp", type=float, default=0, help="share of jobs that refine compositions")
     ap.add_argument("--eps", type=float, nargs=2, help="range of K - side for new seeds")
     ap.add_argument("--seed-base", type=int, default=10 ** 6, help="distinct per machine")
     ap.add_argument("--workers", type=int, default=os.cpu_count())
@@ -201,6 +214,13 @@ def main():
             P = A.packs[n] if name is None else np.load(POOL / name)
             jobs.append(("refine", seed, (P, A.side[n] if name is None else pool[name][1])))
             seed += 1
+        if a.comp:  # compositions and closed forms are in no bank file, so "refine" never saw them
+            own = {n for n in bank.ns() if abs(bank.side(n) - A.side[n]) < 1e-7}
+            C = [(1.5 * tried[n, round(A.side[n], 6)] - math.log2(leverage(n)) + rng.gumbel(0, .4), n) for n in range(60, 1001)
+                 if n not in own and A.side[n] < math.isqrt(n - 1) + 1 - 1e-6 and tried[n, round(A.side[n], 6)] < 3]
+            for _, n in sorted(C)[:round(a.round * a.comp)]:
+                jobs.append(("comp", seed, (A.packs[n], A.side[n])))
+                seed += 1
         # sources: a packing's distance behind ours, plus a charge for each earlier use
         src = [(behind(n, L) + .5 * used[name] + rng.gumbel(0, .4), name) for name, (n, L) in pool.items()
                if abs(L - round(L)) > 1e-6]

@@ -6,6 +6,7 @@ Searches take gadgets from every packing in the (git-ignored) pool. Exports use
 only the bank and this file, so they can be reproduced from the repository.
 """
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -28,5 +29,8 @@ for i in live - named:
     P = np.ascontiguousarray(A.src[i])
     keep[f"n{len(P):04d}_live{hashlib.sha1(P.tobytes()).hexdigest()[:12]}"] = P
 np.savez_compressed(ROOT / "results" / "library.npz", **keep)
+seen = ROOT / "results" / "pool" / "seen.json"  # everything of value in these is now in the library
+old = json.loads(seen.read_text()) if seen.exists() else []
+seen.write_text(json.dumps(sorted(set(old) | {x for x in A.used if x.endswith(".npy")})))
 print(f"total with pool {total_score(A.side):.6f}; kept {len(keep)} of {len(A.used)} sources", flush=True)
 print(f"total from bank and library {total_score(gadget_table(bank).side):.6f}")

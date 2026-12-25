@@ -50,6 +50,14 @@ almost nothing (0.0004 of 0.035 in stretch2, 0 of 0.032 in stretch4), so such se
 * **Sides 0.25-0.5 below an integer.** With longer annealing, fresh fault-line seeds start 0.7-1.4 squares behind
   for K = 29-30 and 0.27-0.29, 3-4 behind for K = 26-27, and find no surplus squares above about 0.41.
 
+* **Which partners to splice** (splice1, 138 jobs). Score gained per CPU-hour with partners up to .006, .015 and
+  .03 apart in K - side: 0.0012, 0.0006, 0.0005. Few gains per arm, so only the direction is meaningful. The
+  search now mostly uses .006 and skips most partners with equal sides, which usually gave copies.
+* **45 degree closed forms** (comp1). They hold many of the most useful sizes above eps = .29 but are in no bank
+  file, so had never been refined. Growing 24 of them (n = 85 to 577, 70 s each): no insertion succeeded.
+* **Saturation.** Gain in 95 minutes: high2 0.0068, stretch8 0.0052, splice1 0.0024. Packings from the four Kaggle
+  runs of 24 December (26 better than ours, about 1,250 others) were merged on 25 December as new partners.
+
 These moves use only our own packings. We do not know whether other entrants use the same ones.
 
 ## Ablations
@@ -101,6 +109,9 @@ At 19:05 UTC the official metric gives **22.471108850279**, none rejected: 1-50 
 301-1000 10.5937. 201 puzzles are better than at 13:15 and none is worse.
 
 At 23:05 UTC the official metric gives **22.443922649879**, none rejected.
+
+On 25 December at 05:10 UTC the official metric gives **22.429560156559**, none rejected. 125 puzzles are better
+than in the previous snapshot; one differs by 1.5e-8 in side, from certification.
 
 ## Defects found on the way
 
