@@ -33,4 +33,9 @@ seen = ROOT / "results" / "pool" / "seen.json"  # everything of value in these i
 old = json.loads(seen.read_text()) if seen.exists() else []
 seen.write_text(json.dumps(sorted(set(old) | {x for x in A.used if x.endswith(".npy")})))
 print(f"total with pool {total_score(A.side):.6f}; kept {len(keep)} of {len(A.used)} sources", flush=True)
-print(f"total from bank and library {total_score(gadget_table(bank).side):.6f}")
+B = gadget_table(bank)
+# With other sources the replacement of a rejected chain (gadgets._checked, a random
+# search) can miss the packing found above. Bank those packings themselves.
+lost = [n for n in sorted(A.side) if B.side[n] > A.side[n] + 1e-9]
+saved = [n for n in lost if bank.offer(A.packs[n], algorithm="composition") is not None]
+print(f"total from bank and library {total_score(B.side):.6f}; banked compositions {saved} of {lost}")
