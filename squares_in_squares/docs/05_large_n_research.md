@@ -56,7 +56,8 @@ almost nothing (0.0004 of 0.035 in stretch2, 0 of 0.032 in stretch4), so such se
 * **45 degree closed forms** (comp1). They hold many of the most useful sizes above eps = .29 but are in no bank
   file, so had never been refined. Growing 24 of them (n = 85 to 577, 70 s each): no insertion succeeded.
 * **Saturation.** Gain in 95 minutes: high2 0.0068, stretch8 0.0052, splice1 0.0024. Packings from the four Kaggle
-  runs of 24 December (26 better than ours, about 1,250 others) were merged on 25 December as new partners.
+  runs of 24 December (26 better than ours, about 1,250 others) were merged on 25 December as new partners:
+  the merge alone gave 0.0076 and the next 95 minutes 0.005. Packings from separate searches are worth having.
 
 These moves use only our own packings. We do not know whether other entrants use the same ones.
 
@@ -113,6 +114,8 @@ At 23:05 UTC the official metric gives **22.443922649879**, none rejected.
 On 25 December at 05:10 UTC the official metric gives **22.429560156559**, none rejected. 125 puzzles are better
 than in the previous snapshot; one differs by 1.5e-8 in side, from certification.
 
+At 08:15 UTC the official metric gives **22.415757439551**, none rejected; 84 puzzles are better than at 05:10, none worse.
+
 ## Defects found on the way
 
 * `polish` could stop with overlaps of 1e-8 to 3e-6 at large n, and callers threw those results away: 203 of
@@ -122,6 +125,9 @@ than in the previous snapshot; one differs by 1.5e-8 in side, from certification
 * An export made while a search was running lost up to 0.00008 in side for n = 797, 802 and 919: the search had
   replaced a banked packing whose corner gadget those sizes used. `library.npz` now also freezes banked sources,
   and `compare_submissions.py` checks a new entry against the last one, puzzle by puzzle.
+* Chain rules for compositions are slightly optimistic: a gadget smaller than the gap with both corners empty can
+  clear one neighbour, not always both. The overlap check rejected such chains, but nothing was tried instead, so
+  n = 637 and 788 fell back to much larger sides (0.023 for 788). Rejected chains are now replaced by the next valid one.
 * The region search once reported a fit in which a square had jumped into the frozen part. Results are now
   checked against the whole packing.
 * The mirror move in `fault.py` swapped two phases; a test now covers it.

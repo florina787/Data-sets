@@ -1,5 +1,7 @@
 import math
 
+import numpy as np
+
 import pytest
 
 from sis.bank import Bank
@@ -61,3 +63,25 @@ def test_replaced_packing_is_kept_as_gadget_source(tmp_path):
     B = gadget_table(bank, n_max=60)
     assert set(B.used) == {"a"}
     assert all(B.side[n] <= T.side[n] + 1e-9 and min_gap(B.packs[n]) > -1e-8 for n in B.side)
+
+
+def test_rejected_chain_is_replaced():
+    """An invalid chain must not hide valid ones at the same or a slightly higher level."""
+    from types import SimpleNamespace
+
+    from sis.constructions import grid
+    from sis.gadgets import _checked
+
+    good, bad = grid(4), grid(4)
+    bad[1, 0] -= .3
+    calls = []
+
+    def build(n, f, rng=None, dropout=0.0):
+        calls.append(f)
+        return (good if f > .1 else bad), []
+
+    A = SimpleNamespace(G=np.array([[1, 1, 1, 0, .1, 0], [1, 1, 1, 0, .2, 0]]), side={4: 2.5}, build=build)
+    P = _checked(A, 4, .1, tries=3)
+    assert P is not None and calls == [.1, .1, .1, calls[-1]] and calls[-1] > .1
+    A.side[4] = 1.9
+    assert _checked(A, 4, .1, tries=3) is None

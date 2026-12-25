@@ -199,6 +199,10 @@ def main():
     bank = Bank(ROOT / "results" / "bank")
     while time.time() - t0 < 60 * a.minutes:
         A = gadget_table(bank, base=A, pool=POOL)
+        floor = ROOT / "results" / "floor.json"  # sides reached elsewhere, so that a remote run does not repeat them
+        for n, L in enumerate(json.loads(floor.read_text()) if floor.exists() else [], 1):
+            if L < A.side[n] - 1e-6:
+                A.side[n] = L
         print(f"{time.time() - t0:.0f}s total {total_score(A.side):.6f} bank {len(bank.ns())} pool {len(pool)}", flush=True)
         jobs = []
         cand = [(behind(n, L) + 1.0 * tried[n, round(L, 6)] + rng.gumbel(0, .3), name, None) for name, (n, L) in pool.items()

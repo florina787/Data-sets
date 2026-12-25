@@ -313,8 +313,8 @@ def gadget_table(bank=None, n_max=N_MAX, base=None, pool=None):
     A.rejected = 0
     for n, f in A.levels.items():
         if math.isqrt(n - 1) + f < A.side[n] - 1e-8:
-            P = A.build(n, f)[0][:n]
-            if min_gap(P) > -1e-9 and container_side(P) < A.side[n] - 1e-8:
+            P = _checked(A, n, f)
+            if P is not None:
                 A.packs[n], A.side[n] = P, container_side(P)
             else:
                 A.rejected += 1
@@ -323,6 +323,26 @@ def gadget_table(bank=None, n_max=N_MAX, base=None, pool=None):
             A.packs[n], A.side[n] = A.packs[n + 1][:n], A.side[n + 1]
     A.naive = A.table(coll=1)
     return A
+
+
+def _checked(A, n, f, tries=30, levels=40):
+    """Valid packing of n squares better than A.side[n], at level f or soon above.
+
+    The chain rules are slightly optimistic: a gadget smaller than f with both
+    corners empty can be shifted clear of one neighbour, not always of both. Such
+    chains fail the check here, and leaving out random gadgets finds another.
+    """
+    rng, K = np.random.default_rng(n), math.isqrt(n - 1)
+    lev = np.unique(np.round(A.G[:, 4] + 5e-12, 11))
+    lev = lev[(lev > f + 1e-11) & (K + lev < A.side[n] - 1e-8)][:levels]
+    for g, m in [(f, tries), *((x, 5) for x in lev)]:
+        for i in range(m):
+            r = A.build(n, g, rng=rng if i else None, dropout=.15 if i else 0.0)
+            if r is not None:
+                P = r[0][:n]
+                if min_gap(P) > -1e-9 and container_side(P) < A.side[n] - 1e-8:
+                    return P
+    return None
 
 
 def _band(recipe, c):
