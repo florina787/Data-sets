@@ -91,3 +91,20 @@ The real best-run register also no longer lists `task.md` and the licence file a
 
 **Limits.** The benchmark is small and was written by the same author as the matcher, so it is a regression
 guard, not a measured accuracy. No task's expected clauses were used.
+
+## Deliverable recognition across the 29 dev instructions (2026-12-25, local only)
+Found by the 29-task fake-model sweep. 9 of 29 instructions named no deliverable path that REGIUS parsed (the
+parser only knew absolute paths). On those tasks, preparation, mining, freshness, corrections and checkpoints
+were all skipped.
+
+Fix (generic, no task names): also recognise
+- output paths relative to the workspace whose first folder is output/outputs/submission(s)/deliverable(s)/result(s),
+  quoted or not;
+- output folders named without files ("save ... under `output/`"). An empty folder counts as one missing
+  deliverable, and files later found in it become the deliverables.
+
+| | Tasks |
+|---|---|
+| Before | 20 / 29 recognised |
+| After | 25 / 29 recognised |
+| Still unrecognised | 4, where the deliverable is saved through the task's tool servers (document store, Word, mail) under a name with no extension. Open defect: these get no deliverable verification |

@@ -135,6 +135,12 @@ class BudgetExhausted(Exception):
 
 DELIVERABLE = re.compile(
     r"(?<![\w.])((?:/[\w.\-]+)+/[\w.\-]+\.(?:zip|csv|xlsx|xlsm|docx|md|json|pdf|ifc|dxf|py|txt|png|svg|html|yaml|yml))\b")
+# Output folders written relative to the workspace: `output/solution.py`, `submission/model.ifc`, "under `output/`"
+OUT_DIR_NAMES = r"(?:output|outputs|submission|submissions|deliverables?|results?)"
+REL_DELIVERABLE = re.compile(r"(?<![\w./\-])(?:\./)?(" + OUT_DIR_NAMES + r"/[\w.\-/]*[\w\-]\.(?:zip|csv|xlsx|xlsm|"
+                             r"docx|md|json|pdf|ifc|dxf|py|txt|png|svg|html|yaml|yml))\b")
+EMPTY_DIR_MARK = "(no deliverable saved in this folder yet)"
+OUT_DIR = re.compile(r"\b(?:under|in|into|to)\s+`(?:\./)?(" + OUT_DIR_NAMES + r")/?`", re.I)
 
 
 def clip(text: str, limit: int = RESULT_CHARS) -> str:
@@ -335,6 +341,7 @@ class Regius:
     self.unknown_calls: list[str] = []
     self.summary_written = False
     self.mined = False  # requirement candidates written to TOOL_DIR in the task container
+    self.dir_files: list[str] = []  # files found in output folders the task names without naming files
     self.reviews = 0
     self.open_flags: list[str] = []
     self.remote_budget: list[float] = []  # [remaining at first answer, latest remaining] from the gateway
@@ -399,23 +406,60 @@ class Regius:
       return f"error: {type(exc).__name__}: {exc}"
 
   # ---------- Release check (deterministic, generic) ----------
-  def deliverables(self) -> list[str]:
+  def named_deliverables(self) -> list[str]:
+    """File paths the task names: absolute ones, and output-folder paths relative to the workspace."""
     seen: list[str] = []
     for p in DELIVERABLE.findall(self.session.instruction):
       if p not in seen and not p.startswith(("/tmp/", "/usr/", "/etc/")):
         seen.append(p)
+    base = self.session.workdir or "/app"
+    for rel in REL_DELIVERABLE.findall(self.session.instruction):
+      p = os.path.normpath(os.path.join(base, rel))
+      if p not in seen and not any(q.endswith("/" + rel) for q in seen):
+        seen.append(p)
     return seen
 
+  def output_dirs(self) -> list[str]:
+    """Output folders the task names without naming the files in them ("save ... under `output/`")."""
+    base = self.session.workdir or "/app"
+    named = self.named_deliverables()
+    out = []
+    for d in OUT_DIR.findall(self.session.instruction):
+      p = os.path.normpath(os.path.join(base, d))
+      if p not in out and not any(q.startswith(p + "/") for q in named):
+        out.append(p)
+    return out
+
+  def deliverables(self) -> list[str]:
+    """Named files, plus the files found so far in named output folders (see refresh_dir_files)."""
+    named = self.named_deliverables()
+    return named + [p for p in self.dir_files if p not in named]
+
+  async def refresh_dir_files(self) -> None:
+    dirs = self.output_dirs()
+    if not dirs:
+      return
+    cmd = ("find " + " ".join(shlex.quote(d) for d in dirs) + " -maxdepth 3 -type f ! -name '.*' "
+           "! -path '*/__pycache__/*' 2>/dev/null | sort | head -40")
+    try:
+      r = await self.session.exec(cmd, 30)
+      self.dir_files = [line.strip() for line in r.get("output", "").splitlines() if line.strip().startswith("/")]
+    except taskbridge.TaskError:
+      pass
+
   async def missing(self) -> list[str]:
+    await self.refresh_dir_files()
+    empty_dirs = [d + "/ (no files saved there yet)" for d in self.output_dirs()
+                  if not any(p.startswith(d + "/") for p in self.dir_files)]
     paths = self.deliverables()
     if not paths:
-      return []
+      return empty_dirs
     cmd = "for p in " + " ".join(shlex.quote(p) for p in paths) + "; do [ -s \"$p\" ] || echo \"$p\"; done"
     try:
       r = await self.session.exec(cmd, 30)
     except taskbridge.TaskError:
-      return []
-    return [line for line in r.get("output", "").splitlines() if line.strip()]
+      return empty_dirs
+    return [line for line in r.get("output", "").splitlines() if line.strip()] + empty_dirs
 
   def project_root(self, paths: list[str]) -> str:
     m = re.search(r"working in `([^`]+)`", self.session.instruction)
@@ -459,7 +503,10 @@ class Regius:
 
   # ---------- deliverable state, checkpoints and mandatory correction ----------
   async def deliverable_state(self) -> dict[str, Any] | None:
-    paths = self.deliverables()
+    await self.refresh_dir_files()
+    # an empty named output folder stands as one missing file, so that the review and corrections see it
+    paths = self.deliverables() + [d + "/" + EMPTY_DIR_MARK for d in self.output_dirs()
+                                   if not any(p.startswith(d + "/") for p in self.dir_files)]
     if not paths:
       return None
     cands = f"{TOOL_DIR}/requirement_candidates.tsv" if self.mined else ""
@@ -661,9 +708,10 @@ class Regius:
     Returns a short note for the model, or "" when the task names no deliverable path.
     """
     paths = self.deliverables()
-    if not paths:
+    dirs = self.output_dirs()
+    if not paths and not dirs:
       return ""
-    folders = sorted({os.path.dirname(p) for p in paths})
+    folders = sorted({os.path.dirname(p) for p in paths} | set(dirs))
     test = " ".join(shlex.quote(f) for f in folders)
     cmd = (f"for d in {test}; do mkdir -p \"$d\" 2>/dev/null && touch \"$d/.regius_write_test\" 2>/dev/null "
            f"&& rm -f \"$d/.regius_write_test\" || echo \"$d\"; done")
@@ -673,12 +721,15 @@ class Regius:
     except taskbridge.TaskError as exc:
       await self.log(f"prepare: could not check deliverable folders: {exc}")
       return ""
-    await self.log(f"prepare: {len(paths)} deliverable path(s); {len(folders) - len(bad)} folder(s) ready, "
+    await self.log(f"prepare: {len(paths)} deliverable path(s), {len(dirs)} output folder(s); "
+                   f"{len(folders) - len(bad)} folder(s) ready, "
                    f"{len(bad)} not writable")
-    mined = await self.mine(paths)
-    note = ("REGIUS pre-check: the task names these deliverables: " + ", ".join(paths)
-            + f". Their folders exist and are writable. Create each file early (within your first "
-            f"{SKELETON_AFTER_CALLS} steps), then improve it in place.")
+    mined = await self.mine(paths or [d + "/x" for d in dirs])
+    named = (["these deliverables: " + ", ".join(paths)] if paths else []) + (
+      ["these output folders: " + ", ".join(d + "/" for d in dirs)] if dirs else [])
+    note = ("REGIUS pre-check: the task names " + "; and ".join(named)
+            + f". Their folders exist and are writable. Create each deliverable early (within your first "
+            f"{SKELETON_AFTER_CALLS} steps), at its exact path or in the named folder, then improve it in place.")
     if bad:
       note += " NOT writable: " + ", ".join(bad) + "."
     return note + mined
@@ -756,8 +807,8 @@ class Regius:
 
   async def status(self) -> str:
     """An honest, harness-written status used as the final message when the model wrote none."""
+    missing = await self.missing()
     paths = self.deliverables()
-    missing = await self.missing() if paths else []
     present = [p for p in paths if p not in missing]
     return ("REGIUS status (written by the harness, not an engineering conclusion): the run ended before the "
             "model wrote its final summary. Deliverables on disk: " + (", ".join(present) or "none")
@@ -896,14 +947,15 @@ class Regius:
     self.system = SYSTEM.format(workdir=self.session.workdir, mcp=MCP_NOTE if has_mcp else "")
     paths = self.deliverables()
     await self.log(f"model={MODEL} tools={len(self.tools)} deliverable paths named in task={len(paths)} "
+                   f"output folders={len(self.output_dirs())} "
                    f"budget: {self.budget.summary()}")
     first = [{"text": self.session.instruction}] + ([{"text": note}] if note else [])
     # what the evaluator receives if the run is cancelled before the model writes a summary
     self.session.final_message = ("REGIUS status (written by the harness, not an engineering conclusion): the run "
                                   "was stopped before the model wrote its final summary. Named deliverables: "
-                                  + (", ".join(paths) or "none") + ".")
+                                  + (", ".join(paths + [d + "/" for d in self.output_dirs()]) or "none") + ".")
     self.contents = [{"role": "user", "parts": first}]
-    nudges, skeleton_ok, reminders, protected = 0, not paths, 0, False
+    nudges, skeleton_ok, reminders, protected = 0, not paths and not self.output_dirs(), 0, False
     while True:
       left = self.session.time_left()
       out_of_time = left is not None and left < WRAP_UP_SEC
