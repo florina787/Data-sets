@@ -45,6 +45,8 @@ A = NAME = None
 MATES = {}  # name -> (packing, side): partners for splicing, loaded before each fork
 GATE = 1.9  # squares behind ours at which a polished seed is not grown
 STRETCH_GATE = .5  # the same for stretched seeds: beyond this, 71 of 154 jobs gave 1% of the gain
+WIDTHS = (.006, .015, .03)  # largest difference in eps between spliced packings
+MAX_MATES = 80
 MAX_VISITS = 2  # refinements of one packing
 POOL = ROOT / "results" / "pool"
 FAULT_TOLS = (1e-10, .005, .01, .015, .02)
@@ -85,13 +87,18 @@ def job(a):
     elif kind == "stretch":
         P0, r["source"] = arg
         L0 = container_side(P0)
-        mates = [(k, Q) for k, (Q, L) in MATES.items() if abs(L % 1 - L0 % 1) < .006 and k != r["source"]]
-        r.update(n0_source=len(P0), L_source=container_side(P0))
+        # yield does not fall with the difference in eps up to .006, and equal eps mostly gives copies
+        r["width"] = width = float(rng.choice(WIDTHS))
+        mates = [(k, Q) for k, (Q, L) in MATES.items() if abs(L % 1 - L0 % 1) < width and k != r["source"]
+                 and (abs(L % 1 - L0 % 1) > .0003 or rng.random() < .2)]
+        if len(mates) > MAX_MATES:
+            mates = [mates[i] for i in rng.choice(len(mates), MAX_MATES, replace=False)]
+        r.update(n0_source=len(P0), L_source=L0, mates=len(mates))
         # growth paid 0.02-0.03 per CPU-hour at n = 100-300 and 0.004 above 500
         size = lambda n: 1.0 if n < 100 else .12 * max(0.0, math.log2(n / 200))
         S = [(behind(min(n, 1000), L) + size(n) + rng.gumbel(0, .35), n, L, X, i)
              for n, L, X, i in stretch(P0, rng, tries=3000, tol=float(rng.choice([.01, .02, .03])))
-             + splice(P0, mates, rng, tries=400, tol=.02)
+             + splice(P0, mates, rng, tries=400, tol=max(.02, width + .01))
              if n > (i["m"] + math.floor(L0 + 1e-9)) ** 2]
         S.sort(key=lambda z: z[0])
         got, seen = [], set()
