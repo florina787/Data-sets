@@ -37,7 +37,9 @@ RETRY_WAITS = (5, 15, 30, 60, 120, 120, 240)
 MAX_NUDGES = 4
 CORRECTION_TURNS = 2       # forced writing turns per correction attempt
 CORRECTION_ATTEMPTS = 2    # the first request, then one more explicit retry; then give up
-MAX_CORRECTIONS = 3        # correction cycles per run
+MAX_CORRECTIONS = 4        # correction cycles per run (back-off between them: 25, 50, 100 calls)
+STOP_AFTER_CALLS = int(os.environ.get("REGIUS_STOP_AFTER_CALLS", "250"))  # see late()
+LATE_SHARE = 0.5           # from this share of budget or time on, work in progress no longer defers a correction
 CORRECTION_TOOLS = ["read_file", "write_file", "bash"]  # MCP tools are withheld during a correction
 SEARCH_EXTRA = ["/tmp"]     # where working copies of archive members are looked for (besides the output folders)
 REGRESSION_RATIO = 0.5
@@ -344,6 +346,10 @@ class Regius:
     self.unresolved: list[str] = []           # defects a failed correction left open
     self.stop_work = False                    # corrections changed nothing, repeatedly: summarise and stop
     self.unresponsive = 0                     # failed corrections in which no deliverable changed at all
+    self.failed_corrections = 0
+    self.next_check = 0                       # no new correction before this call (back-off)
+    self.work_seen = 0.0                      # newest working-file time seen
+    self.work_changed_at = 0                  # call at which working files last changed
     self.best: dict[str, Any] | None = None   # best checkpoint so far: label, completeness, hashes
     self.checkpoints: list[dict[str, Any]] = []
 
@@ -611,15 +617,16 @@ class Regius:
     self.unresolved = [t["text"] for t in v["remaining"] + v["new"]] or [t["text"] for t in c["targets"]]
     if not c["changed_ever"]:
       self.unresponsive += 1
-    self.fresh["nagged_at"] = self.calls + STALE_CALLS
-    if self.unresponsive >= UNRESPONSIVE_LIMIT:
+    self.failed_corrections += 1
+    self.next_check = self.calls + STALE_CALLS * 2 ** (self.failed_corrections - 1)
+    if self.unresponsive >= UNRESPONSIVE_LIMIT and self.late():
       self.stop_work = True
       await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; {self.unresponsive} "
                      "corrections changed nothing; work phase ends")
       return (restored + "\n" if restored else "") + (f"REGIUS correction failed again ({reason}). The harness keeps "
               "the best saved version and ends the work phase.")
     await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; work continues "
-                   f"(unresponsive corrections: {self.unresponsive})")
+                   f"(unresponsive corrections: {self.unresponsive}; next check from call {self.next_check})")
     return (restored + "\n" if restored else "") + (f"REGIUS correction failed ({reason}). Continue the task, but "
             "keep the deliverables on disk current: the next check will insist again.")
 
@@ -791,6 +798,38 @@ class Regius:
       return max(0.0, 1.0 - self.remote_budget[1] / self.remote_budget[0])
     return None
 
+  def share_used(self) -> float:
+    """The larger of budget share and time share used (0 when neither is known)."""
+    shares = [self.budget_fraction() or 0.0]
+    left = self.session.time_left()
+    if left is not None:
+      elapsed = time.monotonic() - self.started
+      shares.append(elapsed / max(1.0, elapsed + left))
+    return max(shares)
+
+  def late(self) -> bool:
+    """Late enough that a legitimately slow run would have built its deliverable: the stop rule applies."""
+    return self.share_used() >= PROTECT_AT or self.calls >= STOP_AFTER_CALLS
+
+  def note_work(self, st: dict[str, Any]) -> None:
+    latest = float((st.get("workspace") or {}).get("latest_mtime") or 0.0)
+    if latest > self.work_seen:
+      if self.work_seen:
+        self.work_changed_at = self.calls
+      self.work_seen = latest
+
+  async def maybe_stop(self) -> None:
+    """Honest, bounded exit for a run that never produces its deliverable: only after corrections changed
+    nothing, and only once it is late (budget, time or call count), so a slow but real build is not cut."""
+    if self.stop_work or self.unresponsive < UNRESPONSIVE_LIMIT or not self.late():
+      return
+    st = await self.deliverable_state()
+    if st is None or not any(i["critical"] for i in self.items_of(st)):
+      return
+    self.stop_work = True
+    await self.log(f"stop: {self.unresponsive} corrections changed nothing and the run is late "
+                   f"({100 * self.share_used():.0f}% of budget/time, {self.calls} calls); work phase ends")
+
   async def freshness(self) -> str:
     """In-run check by content hash: checkpoints meaningful updates, restores regressions, and starts a
     mandatory correction when the deliverables are stale and have critical defects. Returns a message or ""."""
@@ -805,12 +844,18 @@ class Regius:
       if not restored and any(hashes.values()):
         await self.save_checkpoint(st, "first state" if first else "update")
       return restored
+    self.note_work(st)
     idle = self.calls - self.fresh["changed_at"]
-    if idle < STALE_CALLS or self.calls - self.fresh["nagged_at"] < STALE_CALLS:
+    if idle < STALE_CALLS or self.calls - self.fresh["nagged_at"] < STALE_CALLS or self.calls < self.next_check:
       return restored
     self.fresh["nagged_at"] = self.calls
     items = self.items_of(st)
     await self.log(f"freshness: deliverables not rewritten for {idle} calls; {len(items)} review flag(s)")
+    working = self.calls - self.work_changed_at < STALE_CALLS and self.work_changed_at > 0
+    if working and self.share_used() < LATE_SHARE:
+      await self.log(f"freshness: correction deferred, working files changed {self.calls - self.work_changed_at} "
+                     "calls ago")
+      return restored
     if any(i["critical"] for i in items) and self.corrections < MAX_CORRECTIONS:
       return await self.start_correction(st, idle)
     text = (f"REGIUS freshness check: the deliverables have not been rewritten for {idle} model calls. The file "
@@ -995,7 +1040,8 @@ class Regius:
                             + ", ".join(missing) + ". Before further analysis, create each one now at that exact "
                             "path in the required format (placeholder content is acceptable for now; replace it "
                             "before release), so that a valid file exists if time or the model runs out."})
-      elif not skeleton_ok and due and self.corr is None and self.corrections < MAX_CORRECTIONS:
+      elif (not skeleton_ok and due and self.corr is None and self.corrections < MAX_CORRECTIONS
+            and self.calls >= self.next_check):
         # the reminders were ignored: creating the files becomes a mandatory writing turn
         missing = await self.missing()
         skeleton_ok = not missing
@@ -1011,6 +1057,8 @@ class Regius:
         responses.append({"text": PROTECT.format(pct=100 * used)})
         self.fresh["nagged_at"] = -STALE_CALLS  # the next freshness check may insist at once
         protected_now = True
+      if self.corr is None and self.calls % FRESH_EVERY == 0:
+        await self.maybe_stop()
       if skeleton_ok and (self.calls % FRESH_EVERY == 0 or protected_now):
         reminder = await self.freshness()
         if reminder:

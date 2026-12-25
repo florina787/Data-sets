@@ -55,3 +55,39 @@ General scoring rule learned (applies to register-graded tasks):
 Generic change (commit after 9dff02a): the system prompt now asks for identifier, exact clause number and value
 with units per row, and an early, exhaustive register. The review flags clause cells without a number
 (a judgement flag). Effect unmeasured.
+
+## P0.1 reliability amendment (2026-12-25, zero cost)
+**Recovery policy.** A correction is now deferred while working files (outside the deliverables and REGIUS's own
+files) keep changing, until half the budget or time is used. After a failed correction the next check backs off
+by 25, 50, then 100 calls. A run stops early only when both of these hold:
+- two corrections changed nothing;
+- the run is late: 60% of budget or time used, or 250 calls.
+
+Otherwise it runs to the normal PROTECT/WRAP exits, and the final on-disk verification always reports the state.
+
+**Replay of the best real run.** The 0.386 Mechanical run was reduced to one letter per call from its log:
+- research call, write to a working file, or deliverable build;
+- skeleton at call 6, full zip at calls 128 and 130.
+
+Test `test_replay_of_best_run_is_not_interrupted` replays it with the shipped thresholds (worst case: the model
+ignores every forced turn). Result: it runs to the end, and the late full zip is what remains on disk, with
+4 forced turns and 2 deferrals. Under a49e689 the same run would have stopped near call 44.
+
+**Never-writes model.** In unit tests (STOP_AFTER_CALLS lowered to 40 to stand in for "late") it stops in fewer
+than 60 calls. With the shipped 250-call limit, the stop comes at 250 calls, or earlier at 60% of budget or
+time. The real-container check is in the sweep notes below.
+
+**Register coverage check.** A labelled synthetic benchmark, all names invented:
+- 8 documents: 6 governing, 1 reference manual, 1 superseded standard;
+- plus a README, a LICENSE and a copy of the instruction;
+- 5 registers in different citation styles.
+
+| Matcher | Precision | Recall | Main errors |
+|---|---|---|---|
+| Before | 0.67 | 1.00 | False alarms on compact numbers ("337102"), "LTR 019" and acronyms defined in the document ("IEDS") |
+| After | 1.00 | 1.00 | None |
+
+The real best-run register also no longer lists `task.md` and the licence file as uncited.
+
+**Limits.** The benchmark is small and was written by the same author as the matcher, so it is a regression
+guard, not a measured accuracy. No task's expected clauses were used.

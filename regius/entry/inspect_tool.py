@@ -142,7 +142,8 @@ def file_text(path: str, data: bytes | None = None) -> str:
 
 # ---------- mining ----------
 STATUS_PATH = re.compile(r"(supersed|cancel|withdrawn|obsolete|void|archive|old[/_-]|_old\b|retired)", re.I)
-REFERENCE_PATH = re.compile(r"(^|/)(reference|references|ref|background|informative|info|library)(/|$)", re.I)
+REFERENCE_PATH = re.compile(r"(^|/)(reference|references|ref|background|informative|info|library)(/|$)"
+                            r"|(^|/)[^/]*(readme|license|licence|copying|changelog)[^/]*$", re.I)
 
 
 def doc_ids(rel: str) -> set[str]:
@@ -193,11 +194,21 @@ def mine(root: str, out_dir: str, instruction: str | None = None) -> dict:
   tok_cache = {rel: doc_tokens(t) for rel, t in texts.items()}
   instr_toks = doc_tokens(instr) if instr else set()
   rank: dict[str, dict] = {}
+  instr_words = set(re.findall(r"[a-z]{4,}", instr.lower()))
+
+  def is_instruction(text: str) -> bool:  # the task's own instruction, copied into the project folder
+    if len(instr_words) < 20 or not text or len(text) > 3 * len(instr) + 2000:
+      return False
+    words = set(re.findall(r"[a-z]{4,}", text.lower()))
+    return len(instr_words & words) >= 0.8 * len(instr_words)
+
   for rel in all_files:
     ids = doc_ids(rel)
     cited_by = sum(1 for other, toks in tok_cache.items() if other != rel and ids and ids & toks)
-    rank[rel] = {"authority": authority(rel), "cited_by": cited_by,
-                 "in_instruction": bool(ids and ids & instr_toks)}
+    label = authority(rel)
+    if is_instruction(texts.get(rel, "")):
+      label = "task-instruction"
+    rank[rel] = {"authority": label, "cited_by": cited_by, "in_instruction": bool(ids and ids & instr_toks)}
 
   def order(rel: str):
     r = rank.get(rel, {})
@@ -234,11 +245,11 @@ def mine(root: str, out_dir: str, instruction: str | None = None) -> dict:
   with open(docs_path, "w", newline="") as fh:
     w = csv.writer(fh, delimiter="\t")
     w.writerow(["document", "named_in_instruction", "cited_by_other_documents", "authority_hint",
-                "requirement_statements", "supersession_mentions"])
+                "requirement_statements", "supersession_mentions", "aliases"])
     for rel in sorted(all_files, key=order):
       r = rank[rel]
       w.writerow([rel, "yes" if r["in_instruction"] else "", r["cited_by"], r["authority"],
-                  per_doc.get(rel, 0), doc_hints.get(rel, 0)])
+                  per_doc.get(rel, 0), doc_hints.get(rel, 0), " ".join(sorted(defined_acronyms(texts.get(rel, ""))))])
   governing = [d for d in per_doc if not rank[d]["authority"]]
   return {"documents_scanned": len(texts), "documents_with_requirements": len(per_doc),
           "requirement_statements": sum(per_doc.values()),
@@ -299,7 +310,7 @@ def parse_member(name: str, data: bytes) -> list[dict]:
 def doc_tokens(text: str) -> set[str]:
   """Identifier-like tokens used to match a citation to a document file name: long words, identifiers
   with a digit, and digit signatures (e.g. "23 65 00", "23_65_00" and "236500" all give "#236500")."""
-  low = text.lower()
+  low = re.sub(r"[\u2010-\u2015\u2212]", "-", text.lower())  # en/em dashes and minus signs as hyphens
   toks = set(re.findall(r"[a-z0-9]+(?:[-_.][a-z0-9]+)*", low))
   out = {t for t in toks if (any(ch.isdigit() for ch in t) and len(t) >= 3) or len(t) >= 7}
   out |= {t for t in re.findall(r"[a-z0-9]+", low) if len(t) >= 7 or (len(t) >= 3 and any(c.isdigit() for c in t)
@@ -308,7 +319,29 @@ def doc_tokens(text: str) -> set[str]:
     sig = re.sub(r"\D", "", run)
     if len(sig) >= 4:
       out.add("#" + sig)
+  out |= {"#" + d for d in re.findall(r"(?<![\d.])\d{5,}(?![\d.])", low)}  # one long number: "337102"
+  for letters, digits in re.findall(r"\b([a-z]{2,6})[\s_\-.]*(\d+(?:[\s_\-.]+\d+)*)", low):  # "LTR 019"
+    out.add(f"{letters}:{re.sub(r'[^0-9]', '', digits)}")
   return out
+
+
+ACRONYM_DEF = re.compile(r"((?:[A-Z][a-z]+[\s-]+){1,6}[A-Z][a-z]+)\s*\(([A-Z][A-Z0-9]{2,7})\)")
+
+
+def defined_acronyms(text: str) -> set[str]:
+  """Acronyms a document defines for itself near its start ("Installation Electrical Design Standard (IEDS)"):
+  accepted only when the letters are the initials of the phrase before them."""
+  out = set()
+  for phrase, acr in ACRONYM_DEF.findall(text[:3000]):
+    initials = "".join(w[0] for w in re.split(r"[\s-]+", phrase) if w)
+    if initials.endswith(acr) or initials == acr:
+      out.add("acr:" + acr.lower())
+  return out
+
+
+def citation_acronyms(text: str) -> set[str]:
+  """Stand-alone acronyms in a citation (not the prefix of a numbered identifier, as in "UFC 3-550-01")."""
+  return {"acr:" + a.lower() for a in re.findall(r"\b([A-Z][A-Z0-9]{2,7})\b(?![\s_\-.]*\d)", text)}
 
 
 def inspect(path: str, candidates: str | None = None) -> dict:
@@ -336,15 +369,24 @@ def inspect(path: str, candidates: str | None = None) -> dict:
     with open(candidates, newline="") as fh:
       for row in csv.DictReader(fh, delimiter="\t"):
         cand_docs[row["document"]] = cand_docs.get(row["document"], 0) + 1
+    aliases: dict[str, set[str]] = {}
+    labelled: set[str] = set()
+    docs_tsv = os.path.join(os.path.dirname(candidates), "requirement_documents.tsv")
+    if os.path.exists(docs_tsv):
+      with open(docs_tsv, newline="") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+          aliases[row["document"]] = set((row.get("aliases") or "").split())
+          if row.get("authority_hint"):
+            labelled.add(row["document"])
     for p in registers:
       cited_toks = set()
       for c in p["register"]["_cited"]:
-        cited_toks |= doc_tokens(c)
+        cited_toks |= doc_tokens(c) | citation_acronyms(c)
       uncited = []
       for doc, n in sorted(cand_docs.items(), key=lambda kv: -kv[1]):
         stem = os.path.splitext(os.path.basename(doc))[0]
-        toks = doc_tokens(stem.replace("_", " ")) | doc_tokens(stem)
-        if toks and not toks & cited_toks and not authority(doc):
+        toks = doc_tokens(stem.replace("_", " ")) | doc_tokens(stem) | aliases.get(doc, set())
+        if toks and not toks & cited_toks and not authority(doc) and doc not in labelled:
           uncited.append([doc, n])
       p["register"]["documents_with_requirements_never_cited"] = uncited[:25]
       file_toks = set()
@@ -408,6 +450,34 @@ def zip_sync(path: str, search: list[str], skip: str = "") -> list[dict]:
   return stale
 
 
+HARNESS_FILES = {"inspect_tool.py", "instruction.md", "requirement_candidates.tsv", "requirement_documents.tsv",
+                 "supersession_hints.tsv", "project_files.txt", "manifest.json"}
+
+
+def workspace(search: list[str], skip: str, exclude: set[str]) -> dict:
+  """Newest modification time of working files (not the deliverables, not the harness's own files):
+  evidence that the model is producing something even while the deliverable itself is unchanged."""
+  latest, n, walked = 0.0, 0, 0
+  for top in search:
+    for dirpath, dirnames, files in os.walk(top):
+      dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__")
+                     and not (skip and os.path.join(dirpath, d).startswith(skip))]
+      for name in files:
+        walked += 1
+        if walked > 50_000:
+          return {"latest_mtime": latest, "files": n}
+        f = os.path.join(dirpath, name)
+        if name in HARNESS_FILES or os.path.abspath(f) in exclude:
+          continue
+        try:
+          m = os.path.getmtime(f)
+        except OSError:
+          continue
+        n += 1
+        latest = max(latest, m)
+  return {"latest_mtime": latest, "files": n}
+
+
 def state(paths: list[str], candidates: str | None, search: list[str], skip: str = "") -> dict:
   """One call for everything the harness checks: hash, time, size, inspection and archive freshness."""
   out = {}
@@ -424,7 +494,8 @@ def state(paths: list[str], candidates: str | None, search: list[str], skip: str
     if p.lower().endswith(".zip"):
       entry["stale_members"] = zip_sync(p, [d for d in search if os.path.isdir(d)], skip)
     out[p] = entry
-  return {"files": out}
+  roots = [d for d in search if os.path.isdir(d)]
+  return {"files": out, "workspace": workspace(roots, skip, {os.path.abspath(p) for p in paths})}
 
 
 def checkpoint(store: str, label: str, paths: list[str]) -> dict:

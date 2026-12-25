@@ -33,7 +33,8 @@ used here.
   -carbon, -hydrogen, gemini-helium, gemini-3.8-flash, gemini-3.1-pro-preview, claude-opus-5-5, glm-5.2,
   gpt-oss-120b, gemma-4-26b, llama-4-maverick.
 - [fact, Kaggle, 2026-12-23] The Kaggle table lists 11 models and does not list Helium. Kaggle governs where the
-  two disagree, so Helium stays unconfirmed until Kaggle lists it.
+  two disagree. Re-read 2026-12-25: Neon and Hydrogen are listed, Helium is still not, so REGIUS treats Helium
+  as **not eligible**.
 - [fact, ple-bench.com/leaderboard] These are benchmark harnesses, not competition entries. Eligible models only,
   with the best harness and its cost:
 
@@ -41,7 +42,7 @@ used here.
 |---|---|---|---|---|
 | Gemini 4 Neon | **0.525** | hermes | 18.13 | 0.519 claude-code, $10.71 |
 | Claude Opus 5.5 | 0.486 | openhands | 14.87 | 0.483 claude-code, $17.12 |
-| Gemini Helium (Kaggle: unconfirmed) | 0.484 | opencode | **3.24** | 0.480 claude-code, $3.40 |
+| Gemini Helium (**not on Kaggle's list: not eligible**) | 0.484 | opencode | **3.24** | 0.480 claude-code, $3.40 |
 | Gemini 4 Carbon | 0.468 | agy | 7.16 | |
 | **Gemini 4 Hydrogen (our current choice)** | 0.437 | hermes | 7.74 | 0.430 claude-code, $4.79 |
 | Gemini 4 Argon | 0.411 | claude-code | 8.51 | |
@@ -50,7 +51,7 @@ used here.
 - [fact, leaderboard] For one model, changing the harness moves the score by up to 0.230 (Carbon). For
   Hydrogen the spread is 0.291–0.437.
 - [hypothesis] The strongest evidence-backed single change is the **model: Neon over Hydrogen**, about +0.09
-  under the same public harnesses. Helium would be the cost-efficient choice if Kaggle confirms it.
+  under the same public harnesses. Helium is not eligible (not on Kaggle's list) and is not used.
 - [hypothesis] Public harnesses with Hydrogen reach 0.39–0.44 on the hidden set. REGIUS has no hidden-set
   number, and its 4 dev runs (0.082–0.386) cannot be compared with that aggregate. Whether REGIUS's own loop
   beats a proven public harness is **unknown**. That is the most important open question, and only a paired paid

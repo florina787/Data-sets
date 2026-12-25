@@ -130,17 +130,19 @@ def logs(session, word):
 
 def test_ignored_instructions_are_bounded_and_reported(env, monkeypatch):
   base, root, z, s = env
+  monkeypatch.setattr(serve, "STOP_AFTER_CALLS", 40)  # stands in for "late" (60% of budget/time or 250 calls)
   build_zip(z, [["R1", "SPEC_23_65_00", "3.2.1", "approach"]], report="short")
-  agent, out, seen = drive(monkeypatch, s, [research] * 40 + [reply({"text": "All deliverables complete."})])
+  agent, out, seen = drive(monkeypatch, s, [research] * 120 + [reply({"text": "All deliverables complete."})])
   starts = logs(s, "mandatory writing turn")
-  assert len(starts) == serve.UNRESPONSIVE_LIMIT
+  assert len(starts) >= serve.UNRESPONSIVE_LIMIT
   assert logs(s, "work continues")  # the first failure does not end the run
   forced_calls = [p for p in seen if forced(p)]
-  # bounded: two corrections of 2 attempts x 2 turns; work stops only because neither changed anything
-  assert len(forced_calls) == serve.UNRESPONSIVE_LIMIT * serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
+  # bounded: each correction is 2 attempts x 2 turns; work stops once late, after corrections changed nothing
+  assert len(forced_calls) == len(starts) * serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
+  assert len(seen) < 60
   assert all(p["toolConfig"]["functionCallingConfig"]["allowedFunctionNames"] == serve.CORRECTION_TOOLS
              for p in forced_calls)
-  assert logs(s, "changed nothing; work phase ends")
+  assert logs(s, "work phase ends")
   # the work phase ends: one summary turn without tools, then release; no further research turns
   assert seen[-1]["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
   assert "final attempt" in json.dumps(seen[-2])
@@ -287,11 +289,11 @@ def test_judge_rules():
 
 def test_never_created_deliverable_forces_a_writing_turn(env, monkeypatch):
   base, root, z, s = env  # no deliverable on disk, and the model only researches (the mock run of 2026-12-25)
-  agent, out, seen = drive(monkeypatch, s, [research] * 40 + [reply({"text": "All done."})])
+  monkeypatch.setattr(serve, "STOP_AFTER_CALLS", 40)
+  agent, out, seen = drive(monkeypatch, s, [research] * 120 + [reply({"text": "All done."})])
   assert logs(s, "still missing after 3 reminders")
-  n_forced = len([p for p in seen if forced(p)])
-  assert n_forced == serve.UNRESPONSIVE_LIMIT * serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
-  assert logs(s, "work phase ends") and len(seen) < 40  # bounded: stops long before the script ends
+  assert len([p for p in seen if forced(p)]) >= serve.UNRESPONSIVE_LIMIT * serve.CORRECTION_TURNS
+  assert logs(s, "work phase ends") and len(seen) < 60  # bounded: stops long before the script ends
   assert "submission.zip: does not exist" in out
 
 
@@ -332,3 +334,59 @@ def test_best_run_pattern_is_not_cut_short(env, monkeypatch):
   assert out.startswith("Done.")
   with zipfile.ZipFile(z) as f:
     assert "makeup water" in f.read("constraint_register.csv").decode()  # the final build, not a checkpoint
+
+
+# The best real run (heat-rejection-life-cycle-cost, 0.386, 2026-12-24), reduced to one letter per tool call
+# from its harness log: R read, W wrote a working file, D wrote the deliverable. No task content. Commands were
+# logged cut at 200 characters, so this is approximate; call 6 (the skeleton build) is marked D from the log.
+BEST_RUN = "".join("D" if k in (6, 128, 130) else
+                   "W" if k in (1, 43, 67, 78, 98, 99, 107, 109, 111, 113, 115, 120, 126, 127) else "R"
+                   for k in range(1, 132))  # 1-based call numbers from the log
+
+
+def history_model(base, z, seq):
+  """Replays the historical sequence; forced turns are ignored (the worst case): the model just does its next
+  historical step, so the history advances on every turn."""
+  state = {"i": 0}
+
+  def turn(payload, n):
+    i = state["i"]
+    state["i"] += 1
+    if i >= len(seq):
+      return reply({"text": "Summary: deliverables built."})
+    c = seq[i]
+    if c == "W":
+      (base / "work").mkdir(exist_ok=True)
+      (base / "work" / f"step_{i}.py").write_text(f"# step {i}\n")
+      later = time.time() + i  # strictly newer each time, whatever the clock resolution
+      os.utime(base / "work" / f"step_{i}.py", (later, later))
+    elif c == "D" and i < 20:
+      build_zip(z, [["R1", "", "", "TBD"]], report="TBD")
+    elif c == "D":
+      build_zip(z, [["R1", "SPEC_23_65_00", "3.2.1", "approach"], ["R2", "SPEC_23_65_00", "3.2.2", "noise"],
+                    ["R3", "LTR-019_Water", "1", "makeup water"]])
+    return reply(call("bash", command=f"echo step {i}"))
+  return turn
+
+
+def test_replay_of_best_run_is_not_interrupted(env, monkeypatch):
+  base, root, z, s = env
+  # the shipped thresholds, not the fast ones of the other tests
+  monkeypatch.setattr(serve, "FRESH_EVERY", 10)
+  monkeypatch.setattr(serve, "STALE_CALLS", 25)
+  monkeypatch.setattr(serve, "SKELETON_AFTER_CALLS", 3)
+  assert len(BEST_RUN) == 131 and BEST_RUN.index("D") == 5
+  agent, out, seen = drive(monkeypatch, s, [history_model(base, z, BEST_RUN)])
+  assert not agent.stop_work and not logs(s, "work phase ends")
+  assert out.startswith("Summary: deliverables built.")
+  with zipfile.ZipFile(z) as f:
+    assert "makeup water" in f.read("constraint_register.csv").decode()  # the late full build is what is graded
+  print("forced turns:", len([p for p in seen if forced(p)]), "deferrals:", len(logs(s, "correction deferred")))
+
+
+def test_early_unresponsiveness_never_stops_the_run(env, monkeypatch):
+  base, root, z, s = env  # ignores every correction, but builds the deliverable at call 100: before "late"
+  seq = "R" * 99 + "D" + "R" * 5
+  agent, out, seen = drive(monkeypatch, s, [history_model(base, z, "RRRRRD" + seq)])
+  assert agent.unresponsive >= serve.UNRESPONSIVE_LIMIT  # it really did ignore the corrections
+  assert not agent.stop_work and out.startswith("Summary")
