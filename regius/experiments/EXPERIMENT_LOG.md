@@ -26,3 +26,17 @@ named in the task instruction now head the list.
 
 **Pacing inside a real task container** (mock model looping, gateway cap $0.50): the gateway header arrived
 through the official egress relay, PROTECT came at 60% and the summary turn at 85%, then `done`.
+
+## Paired runs, 2026-12-25 (approved; $13 cap; commit e19a36c)
+| Run | Result | Cost | Ended by |
+|---|---|---|---|
+| pair-a | 0.082 | $2.35 | Google 402 "prepayment credits depleted" after 109 calls (8 min) |
+| pair-b | 0.000, void | $0.00 | the same 402 on the first call |
+
+The experiment did not take place as designed: the provider balance ran out first. Our ledger shows
+US$18.66 in total, roughly one CA$25 top-up, so the second CA$25 top-up was not yet usable by the API at 21:13 UTC.
+Finding from pair-a: the freshness check fired twice (calls 30 and 60) with the correct 10 flags. **The model
+ignored both** and kept reading documents (71 `python3 -c` reads, no rebuild). The minute-1 file was graded.
+A reminder appended to a tool result is not enough. Next: enforce it (force a write turn after an ignored request).
+Success criteria not met (register 1 row, report 134 characters). The run was not finished, so it says nothing
+about score effect.
