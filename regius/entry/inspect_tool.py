@@ -271,6 +271,9 @@ def table_report(name: str, rows: list[list], formulas: int = 0, text_numbers: i
                          or max(doc_col, clause_col) >= len(r) or not str(r[doc_col]).strip()
                          or not str(r[clause_col]).strip()),
                        "rows_citing_superseded_words": sum(1 for c in cited if SUPERSEDE.search(c)),
+                       "rows_clause_without_number": sum(
+                         1 for r in body if clause_col is not None and clause_col < len(r)
+                         and str(r[clause_col]).strip() and not re.search(r"\d", str(r[clause_col]))),
                        "_cited": cited}
   return rep
 

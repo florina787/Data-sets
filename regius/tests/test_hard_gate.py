@@ -182,3 +182,12 @@ def test_fake_zip_is_flagged(tmp_path):
   path.write_text("not really a zip")
   flags = serve.review_flags(str(path), it.inspect(str(path)))
   assert any("not a valid zip" in f for f in flags)
+
+
+def test_register_rows_without_clause_numbers_are_flagged(tmp_path):
+  z = tmp_path / "reg.csv"
+  z.write_text("id,document,clause,requirement\nR1,Spec 23 65 00,3.2.1,approach 7 F\nR2,Spec 23 65 00,General,noise\n")
+  rep = it.inspect(str(z))
+  reg = next(p["register"] for p in rep["parts"] if "register" in p)
+  assert reg["rows_clause_without_number"] == 1
+  assert any("no clause, section or table number" in f for f in serve.review_flags(str(z), rep))

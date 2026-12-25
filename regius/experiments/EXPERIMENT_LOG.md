@@ -40,3 +40,18 @@ ignored both** and kept reading documents (71 `python3 -c` reads, no rebuild). T
 A reminder appended to a tool result is not enough. Next: enforce it (force a write turn after an ignored request).
 Success criteria not met (register 1 row, report 134 characters). The run was not finished, so it says nothing
 about score effect.
+
+## Public dev grader read (2026-12-25, owner's instruction: understand scoring, never hardcode)
+`mv-conveyance-study`'s public grader (`tests/.../grading/register.py`) was read. **Its task-specific contents
+(the expected documents, clauses and values) are not used anywhere in REGIUS.** Later REGIUS results on this task
+should be read knowing that the grader was seen.
+
+General scoring rule learned (applies to register-graded tasks):
+- a row matches when its document column names the document, its clause column holds the exact clause number,
+  and the requirement/value text holds the governing number;
+- extra rows are neutral, and rows citing superseded documents are counted as wrong;
+- each missing hard row forfeits the register term for the items it governs.
+
+Generic change (commit after 9dff02a): the system prompt now asks for identifier, exact clause number and value
+with units per row, and an early, exhaustive register. The review flags clause cells without a number
+(a judgement flag). Effect unmeasured.

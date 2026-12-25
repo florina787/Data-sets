@@ -43,7 +43,7 @@ SEARCH_EXTRA = ["/tmp"]     # where working copies of archive members are looked
 REGRESSION_RATIO = 0.5
 # Review items that are a judgement (the model may rightly keep them), not an objective defect: they are
 # reported, but a correction is not counted as failed because they remain.
-JUDGEMENT_KEYS = ("|rows", "|uncited", "|nocite", "|superseded", "|empty", "|textnum")
+JUDGEMENT_KEYS = ("|rows", "|uncited", "|nocite", "|superseded", "|empty", "|textnum", "|clausenum")
 UNRESPONSIVE_LIMIT = 2     # work stops only after this many corrections in which no file changed at all     # a deliverable this much less complete than the best checkpoint is restored
 FRESH_EVERY = 10          # calls between in-run deliverable freshness checks
 STALE_CALLS = int(os.environ.get("REGIUS_STALE_CALLS", "25"))  # calls without a rebuild before REGIUS insists
@@ -103,8 +103,11 @@ If a deliverable includes a register of requirements, constraints or criteria: i
 recall of the requirements that govern the work, and a governing requirement missing from it can void the \
 checks it governs. List every requirement you applied or that governs a quantity you report, one row per \
 document and clause, from every adopted project document (criteria, specifications, letters, memoranda, \
-RFIs, drawings), and never cite a superseded, cancelled or non-adopted document as the authority. A short \
-register is almost always incomplete.
+RFIs, drawings), and never cite a superseded, cancelled or non-adopted document as the authority. In each \
+row put the document's identifier as printed on it, the exact clause, section or table number in the clause \
+column, and the governing value with its units in the requirement text, so that each row can be checked \
+against its source. When the task sets no maximum, more complete is better: build the register early from \
+the governing documents and extend it as you work. A short register is almost always incomplete.
 
 Never invent evidence, code clauses or values; if information is missing, state the assumption you made and \
 why. Do not stop to ask questions — nobody will answer; make a reasoned, documented choice.{mcp}"""
@@ -258,6 +261,10 @@ def review_items(path: str, rep: dict[str, Any], stale: list[dict] | None = None
       if reg.get("rows_missing_document_or_clause"):
         add(f"{label}|nocite", True, f"{label}: {reg['rows_missing_document_or_clause']} register row(s) without "
             "document or clause", reg["rows_missing_document_or_clause"], "down")
+      if reg.get("rows_clause_without_number"):
+        add(f"{label}|clausenum", False, f"{label}: {reg['rows_clause_without_number']} register row(s) whose clause "
+            "cell has no clause, section or table number - cite the exact number", reg["rows_clause_without_number"],
+            "down")
       if reg.get("rows_citing_superseded_words"):
         add(f"{label}|superseded", True, f"{label}: {reg['rows_citing_superseded_words']} register row(s) cite a "
             "document described as superseded/cancelled - cite the document in force instead",
