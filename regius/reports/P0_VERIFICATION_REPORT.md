@@ -62,3 +62,21 @@ file:
 
 **Not covered yet:** cancellation in the middle of a forced turn (the protocol's own cancel test passes);
 gateway restarts during a correction; real-model compliance with `mode: ANY`. Only a paid run can show the last.
+
+## Audit of a49e689 against the real deliverables (2026-12-25)
+
+The new inspection was replayed on the files Gemini actually produced in the 4 paid runs.
+- **True positives:** all 3 weak Electrical deliverables show 6–7 critical defects, the real ones (1-row Register
+  and Findings, reports of 123–178 characters, a placeholder).
+- **False positive that would have cut the best run short.** The Mechanical deliverable (0.386, normal release)
+  had one "critical" item: documents its 52-row register never cites. That is a judgement, not a defect. The run
+  wrote its skeleton at tool call 6 and built the real zip only at calls 128–131. Under a49e689 a forced turn
+  would have come at about call 40, and the run would have **stopped around call 44 with the skeleton graded**
+  if Gemini could not clear the flags.
+- **Fix** (this commit):
+  - a content change that makes the deliverable more complete counts as success ("updated");
+  - judgement flags (rows, uncited, nocite, superseded, empty cells, text numbers) never make a correction fail;
+  - a failed correction backs off by 25 calls and work continues;
+  - work stops only after **2 corrections in which no file changed at all**.
+
+  Regression test `test_best_run_pattern_is_not_cut_short`. Suite: **86 passed**, twice.

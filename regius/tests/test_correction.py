@@ -131,20 +131,20 @@ def logs(session, word):
 def test_ignored_instructions_are_bounded_and_reported(env, monkeypatch):
   base, root, z, s = env
   build_zip(z, [["R1", "SPEC_23_65_00", "3.2.1", "approach"]], report="short")
-  agent, out, seen = drive(monkeypatch, s, [research, research, research, research, research, research,
-                                            research, research, research, research, research, research,
-                                            reply({"text": "All deliverables complete."})])
+  agent, out, seen = drive(monkeypatch, s, [research] * 40 + [reply({"text": "All deliverables complete."})])
   starts = logs(s, "mandatory writing turn")
-  assert len(starts) == 1
+  assert len(starts) == serve.UNRESPONSIVE_LIMIT
+  assert logs(s, "work continues")  # the first failure does not end the run
   forced_calls = [p for p in seen if forced(p)]
-  assert len(forced_calls) == serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS  # bounded: 2 attempts x 2 turns
+  # bounded: two corrections of 2 attempts x 2 turns; work stops only because neither changed anything
+  assert len(forced_calls) == serve.UNRESPONSIVE_LIMIT * serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
   assert all(p["toolConfig"]["functionCallingConfig"]["allowedFunctionNames"] == serve.CORRECTION_TOOLS
              for p in forced_calls)
-  assert logs(s, "failed after 2 attempts")
+  assert logs(s, "changed nothing; work phase ends")
   # the work phase ends: one summary turn without tools, then release; no further research turns
   assert seen[-1]["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
   assert "final attempt" in json.dumps(seen[-2])
-  assert "REGIUS final verification" in out and "mandatory correction failed twice" in out
+  assert "REGIUS final verification" in out and "left the deliverables unchanged" in out
   assert "only 1 data row" in out and "only 5 characters" in out
 
 
@@ -289,8 +289,9 @@ def test_never_created_deliverable_forces_a_writing_turn(env, monkeypatch):
   base, root, z, s = env  # no deliverable on disk, and the model only researches (the mock run of 2026-12-25)
   agent, out, seen = drive(monkeypatch, s, [research] * 40 + [reply({"text": "All done."})])
   assert logs(s, "still missing after 3 reminders")
-  assert len([p for p in seen if forced(p)]) == serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
-  assert logs(s, "failed after 2 attempts") and len(seen) < 40  # bounded: stops long before the script ends
+  n_forced = len([p for p in seen if forced(p)])
+  assert n_forced == serve.UNRESPONSIVE_LIMIT * serve.CORRECTION_TURNS * serve.CORRECTION_ATTEMPTS
+  assert logs(s, "work phase ends") and len(seen) < 40  # bounded: stops long before the script ends
   assert "submission.zip: does not exist" in out
 
 
@@ -305,3 +306,29 @@ def test_creating_the_missing_deliverable_satisfies_the_writing_turn(env, monkey
   agent, out, seen = drive(monkeypatch, s, [create] * 25 + [reply({"text": "done"})])
   assert logs(s, "attempt 1: corrected") or logs(s, "attempt 1: partial")
   assert not agent.stop_work and z.exists()
+
+
+def test_best_run_pattern_is_not_cut_short(env, monkeypatch):
+  """The pattern of the best real run (0.386): a skeleton early, the full deliverable only near the end.
+  A forced turn brings it up to date with partial content; the judgement flag (uncited documents) remains;
+  that must count as an update, and the run must go on to its normal release."""
+  base, root, z, s = env
+  build_zip(z, [["R1", "", "", "TBD"]], report="TBD")
+
+  def partial(payload, n):
+    if forced(payload):
+      build_zip(z, [["R1", "SPEC_23_65_00", "3.2.1", "approach"], ["R2", "SPEC_23_65_00", "3.2.2", "noise"]],
+                report="Interim design basis.\n" * 30)
+    return reply(call("bash", command="echo analysis"))
+
+  def final(payload, n):
+    build_zip(z, [["R1", "SPEC_23_65_00", "3.2.1", "approach"], ["R2", "SPEC_23_65_00", "3.2.2", "noise"],
+                  ["R3", "LTR-019_Water", "1", "makeup water"]])
+    return reply(call("bash", command="echo packaged"))
+
+  agent, out, seen = drive(monkeypatch, s, [research] * 6 + [partial] * 20 + [final, reply({"text": "Done."})])
+  assert logs(s, "attempt 1: updated") or logs(s, "attempt 1: partial") or logs(s, "attempt 1: corrected")
+  assert not agent.stop_work and not logs(s, "work phase ends")
+  assert out.startswith("Done.")
+  with zipfile.ZipFile(z) as f:
+    assert "makeup water" in f.read("constraint_register.csv").decode()  # the final build, not a checkpoint

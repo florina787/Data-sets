@@ -40,7 +40,11 @@ CORRECTION_ATTEMPTS = 2    # the first request, then one more explicit retry; th
 MAX_CORRECTIONS = 3        # correction cycles per run
 CORRECTION_TOOLS = ["read_file", "write_file", "bash"]  # MCP tools are withheld during a correction
 SEARCH_EXTRA = ["/tmp"]     # where working copies of archive members are looked for (besides the output folders)
-REGRESSION_RATIO = 0.5     # a deliverable this much less complete than the best checkpoint is restored
+REGRESSION_RATIO = 0.5
+# Review items that are a judgement (the model may rightly keep them), not an objective defect: they are
+# reported, but a correction is not counted as failed because they remain.
+JUDGEMENT_KEYS = ("|rows", "|uncited", "|nocite", "|superseded", "|empty", "|textnum")
+UNRESPONSIVE_LIMIT = 2     # work stops only after this many corrections in which no file changed at all     # a deliverable this much less complete than the best checkpoint is restored
 FRESH_EVERY = 10          # calls between in-run deliverable freshness checks
 STALE_CALLS = int(os.environ.get("REGIUS_STALE_CALLS", "25"))  # calls without a rebuild before REGIUS insists
 MASK_STEP = 60_000        # after a collapse, the prompt must grow this much more before the next one
@@ -114,7 +118,7 @@ actually perform it with the tool."""
 WRAP_UP = "Time is almost up. Do not start new work. Reply now, without calling a tool, with your summary."
 WRAP_UP_BUDGET = ("The cost budget is almost used up. Do not start new work. Reply now, without calling a tool, "
                   "with your summary of each deliverable and its state.")
-WRAP_UP_CORRECTION = ("A mandatory correction of the deliverables failed twice, so the work phase has ended. Reply "
+WRAP_UP_CORRECTION = ("Mandatory corrections left the deliverables unchanged, so the work phase has ended. Reply "
                       "now, without calling a tool, with your summary; say plainly which deliverables are "
                       "incomplete and which defects remain.")
 PROTECT = ("REGIUS budget guard: {pct:.0f}% of the cost budget is used. Switch to PROTECT mode now: stop exploring, "
@@ -331,7 +335,8 @@ class Regius:
     self.corr: dict[str, Any] | None = None   # an active mandatory correction
     self.corrections = 0
     self.unresolved: list[str] = []           # defects a failed correction left open
-    self.stop_work = False                    # a correction failed twice: summarise and stop
+    self.stop_work = False                    # corrections changed nothing, repeatedly: summarise and stop
+    self.unresponsive = 0                     # failed corrections in which no deliverable changed at all
     self.best: dict[str, Any] | None = None   # best checkpoint so far: label, completeness, hashes
     self.checkpoints: list[dict[str, Any]] = []
 
@@ -541,7 +546,8 @@ class Regius:
     targets = [i for i in items if i["critical"]]
     self.corrections += 1
     self.corr = {"targets": targets, "before": items, "hashes": self.hashes(st), "attempt": 1,
-                 "turns_left": CORRECTION_TURNS, "idle": idle, "started": self.calls}
+                 "turns_left": CORRECTION_TURNS, "idle": idle, "started": self.calls,
+                 "completeness": self.total_completeness(st), "changed_ever": False}
     await self.log(f"correction {self.corrections}: mandatory writing turn; {len(targets)} critical defect(s): "
                    + " | ".join(t["text"] for t in targets)[:400])
     return self.correction_text(1)
@@ -558,10 +564,16 @@ class Regius:
     items = self.items_of(st)
     changed = self.hashes(st) != c["hashes"] and not restored
     v = judge(c["before"], items, c["targets"], changed)
+    c["changed_ever"] = c["changed_ever"] or changed
+    if v["outcome"] == "not_corrected" and changed:
+      grew = self.total_completeness(st) > c["completeness"]
+      only_judgement = all(t["key"].endswith(JUDGEMENT_KEYS) for t in v["remaining"])
+      if grew or only_judgement:  # the deliverable was brought up to date: that is what the turn is for
+        v["outcome"] = "updated"
     await self.log(f"correction {self.corrections} attempt {c['attempt']}: {v['outcome']}; resolved "
                    f"{len(v['resolved'])}, improved {len(v['improved'])}, remaining {len(v['remaining'])}, "
                    f"new {len(v['new'])}")
-    if v["outcome"] in ("corrected", "partial"):
+    if v["outcome"] in ("corrected", "partial", "updated"):
       self.corr = None
       self.fresh.update(hash=self.hashes(st), changed_at=self.calls)
       await self.save_checkpoint(st, f"correction {self.corrections} {v['outcome']}")
@@ -586,13 +598,23 @@ class Regius:
       c["attempt"] += 1
       c["turns_left"] = CORRECTION_TURNS
       return (restored + "\n" if restored else "") + f"REGIUS correction not verified: {reason}.\n" + self.correction_text(2)
-    # bounded: give up, keep the best saved version, stop spending model calls on work
+    # bounded: give up on this correction and keep the best saved version. Work stops only when corrections
+    # repeatedly changed nothing at all; otherwise the run continues and the next check comes later (back-off).
     self.corr = None
     self.unresolved = [t["text"] for t in v["remaining"] + v["new"]] or [t["text"] for t in c["targets"]]
-    self.stop_work = True
-    await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; work phase ends")
-    return (restored + "\n" if restored else "") + (f"REGIUS correction failed twice ({reason}). The harness keeps the "
-            "best saved version and ends the work phase.")
+    if not c["changed_ever"]:
+      self.unresponsive += 1
+    self.fresh["nagged_at"] = self.calls + STALE_CALLS
+    if self.unresponsive >= UNRESPONSIVE_LIMIT:
+      self.stop_work = True
+      await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; {self.unresponsive} "
+                     "corrections changed nothing; work phase ends")
+      return (restored + "\n" if restored else "") + (f"REGIUS correction failed again ({reason}). The harness keeps "
+              "the best saved version and ends the work phase.")
+    await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; work continues "
+                   f"(unresponsive corrections: {self.unresponsive})")
+    return (restored + "\n" if restored else "") + (f"REGIUS correction failed ({reason}). Continue the task, but "
+            "keep the deliverables on disk current: the next check will insist again.")
 
   async def finish(self, message: str | None) -> str:
     """Final verification on disk: restores the best checkpoint after a regression and states open defects,
@@ -607,8 +629,10 @@ class Regius:
     if restored:
       notes.append(f"the last write made the deliverables much less complete, so checkpoint {self.best['label']} "
                    "was restored")
-    if self.unresolved:
-      notes.append("a mandatory correction failed twice")
+    if self.stop_work:
+      notes.append(f"{self.unresponsive} mandatory corrections left the deliverables unchanged, so work was stopped")
+    elif self.unresolved:
+      notes.append("a mandatory correction failed")
     if critical and "REGIUS release review (harness" not in message:
       notes.append("critical deliverable defects still open: " + "; ".join(critical)[:2500])
     if notes:
