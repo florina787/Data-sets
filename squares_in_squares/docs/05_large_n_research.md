@@ -125,8 +125,8 @@ At 16:31 UTC the official metric gives **22.365194217390**, none rejected: 1-50 
 
 **Independent runs.** A run that starts from a random third of the bank (`scripts/island.py`) develops other packings, and
 merging it back gives new partners. Kaggle, 200 minutes each, gain against the full bank's sides: three runs from about
-a third 0.0103, 0.0102, 0.0117 (stretch and refine seeds, before merging), one from the full bank 0.0060; next round, four
-from 85% of the bank 0.0015 to 0.0045. Local, 95 minutes: a third 0.0029, full bank with all
+a third 0.0117, 0.0101, 0.0116 (stretch and refine seeds, before merging), one from the full bank 0.0060; next round, four
+from 85% of the bank 0.0014 to 0.0038. Local, 95 minutes: a third 0.0029, full bank with all
 partners 0.0026. The rounds started from different totals and each figure is one run, so this is a hint, not a proof.
 Seeds built from scratch took over a third of the Kaggle jobs and gave almost nothing; they are now off.
 
