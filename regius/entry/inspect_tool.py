@@ -524,6 +524,65 @@ def restore(store: str, label: str, paths: list[str]) -> dict:
   return {"restored": done}
 
 
+WORLD_SKIP_DIRS = {"__pycache__", "node_modules", ".git", ".venv", "site-packages"}
+WORLD_MAX_FILES = 200_000
+
+
+def _world_walk(roots: list[str]) -> dict[str, list]:
+  """path -> [size, mtime_ns] for every regular file under the roots (symlinks are not followed)."""
+  out: dict[str, list] = {}
+  seen_real: set[str] = set()
+  for top in roots:
+    real = os.path.realpath(top)
+    if not os.path.isdir(real) or real in seen_real:
+      continue
+    seen_real.add(real)
+    for dirpath, dirnames, files in os.walk(real):
+      dirnames[:] = [d for d in dirnames if d not in WORLD_SKIP_DIRS]
+      for name in files:
+        f = os.path.join(dirpath, name)
+        try:
+          st = os.lstat(f)
+        except OSError:
+          continue
+        if not os.path.isfile(f) or os.path.islink(f):
+          continue
+        out[f] = [st.st_size, st.st_mtime_ns]
+        if len(out) >= WORLD_MAX_FILES:
+          return out
+  return out
+
+
+def world_snapshot(out: str, roots: list[str]) -> dict:
+  """Records the state of the task's world (workspace and app storage) before the agent acts."""
+  snap = {"roots": roots, "files": _world_walk(roots)}
+  os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+  with open(out, "w") as fh:
+    json.dump(snap, fh)
+  return {"files": len(snap["files"]), "roots": [r for r in roots if os.path.isdir(r)]}
+
+
+def world_diff(base: str, skip: str = "") -> dict:
+  """Files created, changed or deleted since the snapshot: in a tool world, these are the agent's results.
+  Files under an app's storage folder are reported per app, as recorded actions."""
+  with open(base) as fh:
+    snap = json.load(fh)
+  before = snap["files"]
+  now = _world_walk(snap["roots"])
+  skip = os.path.realpath(skip) if skip else ""
+  created = sorted(p for p in now if p not in before and not (skip and p.startswith(skip)))
+  changed = sorted(p for p in now if p in before and now[p] != before[p] and not (skip and p.startswith(skip)))
+  deleted = sorted(p for p in before if p not in now)
+  apps: dict[str, int] = {}
+  for p in created + changed:
+    m = re.search(r"/\.apps_data/([^/]+)/", p)
+    if m:
+      apps[m.group(1)] = apps.get(m.group(1), 0) + 1
+  docs = [p for p in created + changed if "/.apps_data/" not in p]
+  return {"created": created[:200], "changed": changed[:200], "deleted": deleted[:200], "documents": docs[:100],
+          "app_changes": apps}
+
+
 def _opts(argv: list[str]) -> tuple[dict, list[str]]:
   opts, rest = {}, []
   it_ = iter(argv)
@@ -544,6 +603,14 @@ def main(argv: list[str]) -> int:
     return 0
   if len(argv) >= 2 and argv[0] == "inspect":
     print(json.dumps(inspect(argv[1], argv[2] if len(argv) > 2 else None)))
+    return 0
+  if argv and argv[0] in ("world-snapshot", "world-diff"):
+    opts, rest = _opts(argv[1:])
+    if argv[0] == "world-snapshot":
+      res = world_snapshot(opts["out"], [d for d in opts.get("roots", "").split(",") if d])
+    else:
+      res = world_diff(opts["base"], opts.get("skip", ""))
+    print(json.dumps(res))
     return 0
   if argv and argv[0] in ("state", "checkpoint", "restore"):
     opts, paths = _opts(argv[1:])

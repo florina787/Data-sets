@@ -140,6 +140,11 @@ OUT_DIR_NAMES = r"(?:output|outputs|submission|submissions|deliverables?|results
 REL_DELIVERABLE = re.compile(r"(?<![\w./\-])(?:\./)?(" + OUT_DIR_NAMES + r"/[\w.\-/]*[\w\-]\.(?:zip|csv|xlsx|xlsm|"
                              r"docx|md|json|pdf|ifc|dxf|py|txt|png|svg|html|yaml|yml))\b")
 EMPTY_DIR_MARK = "(no deliverable saved in this folder yet)"
+# Tool worlds: deliverables are saved through the task's tool servers into the shared workspace, and actions
+# (such as sent mail) are kept in each app's storage. The grader reads what changed there.
+WORLD_ROOTS = ["/app/files", "/filesystem", "/.apps_data"]
+SAVED_AS = re.compile(r"\b(?:saved|save (?:it|this|them)|filed|file (?:it|this))\s+as\s+"
+                      r"(?:[`\"\u201c]([^`\"\u201d\n]{3,120})[`\"\u201d]|([A-Za-z0-9][\w.\-/]{2,120}[\w)]))", re.I)
 OUT_DIR = re.compile(r"\b(?:under|in|into|to)\s+`(?:\./)?(" + OUT_DIR_NAMES + r")/?`", re.I)
 
 
@@ -342,6 +347,8 @@ class Regius:
     self.summary_written = False
     self.mined = False  # requirement candidates written to TOOL_DIR in the task container
     self.dir_files: list[str] = []  # files found in output folders the task names without naming files
+    self.world_snapshot = False             # tool world: the world's state was recorded before the agent acted
+    self.world_apps: dict[str, int] = {}    # app storage folders changed since the snapshot (recorded actions)
     self.reviews = 0
     self.open_flags: list[str] = []
     self.remote_budget: list[float] = []  # [remaining at first answer, latest remaining] from the gateway
@@ -430,12 +437,40 @@ class Regius:
         out.append(p)
     return out
 
+  def tool_world(self) -> bool:
+    """The task gives tool servers and names no deliverable path or output folder: its results are whatever the
+    agent creates or changes in the shared workspace and the apps' storage."""
+    return bool(self.session.mcp_servers) and not self.named_deliverables() and not self.output_dirs()
+
+  def world_targets(self) -> list[str]:
+    """Names the task asks a document to be saved or filed as (extension usually left to the app)."""
+    out = []
+    for quoted, bare in SAVED_AS.findall(self.session.instruction):
+      name = (quoted or bare).strip().rstrip(".")
+      if name not in out:
+        out.append(name)
+    return out
+
+  def target_found(self, name: str) -> bool:
+    stem = os.path.splitext(os.path.basename(name))[0].lower()
+    return any(os.path.splitext(os.path.basename(p))[0].lower() == stem for p in self.dir_files)
+
   def deliverables(self) -> list[str]:
     """Named files, plus the files found so far in named output folders (see refresh_dir_files)."""
     named = self.named_deliverables()
     return named + [p for p in self.dir_files if p not in named]
 
   async def refresh_dir_files(self) -> None:
+    if self.world_snapshot:
+      try:
+        r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py world-diff --base {TOOL_DIR}/world.json "
+                                    f"--skip {TOOL_DIR}", 120)
+        d = json.loads((r.get("output") or "").strip().splitlines()[-1])
+        self.dir_files = [p for p in d.get("documents", []) if not p.startswith(TOOL_DIR)][:40]
+        self.world_apps = d.get("app_changes") or {}
+      except (taskbridge.TaskError, ValueError, IndexError, AttributeError):
+        pass
+      return
     dirs = self.output_dirs()
     if not dirs:
       return
@@ -449,6 +484,12 @@ class Regius:
 
   async def missing(self) -> list[str]:
     await self.refresh_dir_files()
+    if self.world_snapshot:
+      gone = [f"{n} (to be saved through the task's tools; no new or changed file with that name yet)"
+              for n in self.world_targets() if not self.target_found(n)]
+      if not gone and not self.dir_files and not self.world_apps:
+        gone = ["no document saved and no action recorded in the task's workspace or apps yet"]
+      return gone
     empty_dirs = [d + "/ (no files saved there yet)" for d in self.output_dirs()
                   if not any(p.startswith(d + "/") for p in self.dir_files)]
     paths = self.deliverables()
@@ -507,6 +548,11 @@ class Regius:
     # an empty named output folder stands as one missing file, so that the review and corrections see it
     paths = self.deliverables() + [d + "/" + EMPTY_DIR_MARK for d in self.output_dirs()
                                    if not any(p.startswith(d + "/") for p in self.dir_files)]
+    if self.world_snapshot:
+      base = WORLD_ROOTS[0]
+      paths += [f"{base}/{n} (not saved yet)" for n in self.world_targets() if not self.target_found(n)]
+      if not paths and not self.world_apps:
+        paths = [f"{base}/{EMPTY_DIR_MARK}"]
     if not paths:
       return None
     cands = f"{TOOL_DIR}/requirement_candidates.tsv" if self.mined else ""
@@ -696,6 +742,16 @@ class Regius:
       notes.append("a mandatory correction failed")
     if critical and "REGIUS release review (harness" not in message:
       notes.append("critical deliverable defects still open: " + "; ".join(critical)[:2500])
+    if self.world_snapshot:
+      found = [n for n in self.world_targets() if self.target_found(n)]
+      lost = [n for n in self.world_targets() if not self.target_found(n)]
+      notes.append(
+        f"tool world: {len(self.dir_files)} document(s) created or changed in the workspace (inspected)"
+        + (f"; named targets found: {', '.join(found)}" if found else "")
+        + (f"; named targets NOT found: {', '.join(lost)}" if lost else "")
+        + ("; app actions recorded (content not verified by REGIUS): "
+           + ", ".join(f"{k} ({v} file(s))" for k, v in sorted(self.world_apps.items())) if self.world_apps
+           else "; no app action recorded"))
     if notes:
       message += "\n\nREGIUS final verification (harness, deterministic, checked on disk): " + "; ".join(notes) + "."
     self.session.final_message = message
@@ -709,6 +765,8 @@ class Regius:
     """
     paths = self.deliverables()
     dirs = self.output_dirs()
+    if not paths and not dirs and self.tool_world():
+      return await self.prepare_world()
     if not paths and not dirs:
       return ""
     folders = sorted({os.path.dirname(p) for p in paths} | set(dirs))
@@ -733,6 +791,29 @@ class Regius:
     if bad:
       note += " NOT writable: " + ", ".join(bad) + "."
     return note + mined
+
+  async def prepare_world(self) -> str:
+    """Tool world: record the world's state before any model call, so its results can be found and checked."""
+    mined = await self.mine([])
+    roots = WORLD_ROOTS + ([self.session.workdir] if self.session.workdir else [])
+    try:
+      if not self.mined:  # mining failed, so the inspector may not be in the container yet
+        await self.session.write_file(f"{TOOL_DIR}/inspect_tool.py", INSPECT_SRC.read_text())
+      r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py world-snapshot --out {TOOL_DIR}/world.json "
+                                  f"--roots {shlex.quote(','.join(roots))}", 300)
+      snap = json.loads((r.get("output") or "").strip().splitlines()[-1])
+      self.world_snapshot = True
+    except (taskbridge.TaskError, OSError, ValueError, IndexError) as exc:
+      await self.log(f"prepare: tool world, snapshot failed ({str(exc)[:200]}); results cannot be verified")
+      return mined
+    targets = self.world_targets()
+    await self.log(f"prepare: tool world; snapshot of {snap.get('files')} files in {snap.get('roots')}; "
+                   f"{len(targets)} named target(s)")
+    note = ("REGIUS pre-check: this task's results are what you save or do through its tools; they are read from "
+            "the shared workspace and the apps' storage.")
+    if targets:
+      note += " Save these under exactly these names: " + ", ".join(targets) + "."
+    return note + " Save a first version early, then improve it in place." + mined
 
   def _request_chars(self, payload: dict[str, Any]) -> int:
     text = json.dumps(payload)
@@ -955,7 +1036,7 @@ class Regius:
                                   "was stopped before the model wrote its final summary. Named deliverables: "
                                   + (", ".join(paths + [d + "/" for d in self.output_dirs()]) or "none") + ".")
     self.contents = [{"role": "user", "parts": first}]
-    nudges, skeleton_ok, reminders, protected = 0, not paths and not self.output_dirs(), 0, False
+    nudges, skeleton_ok, reminders, protected = 0, not paths and not self.output_dirs() and not self.world_snapshot, 0, False
     while True:
       left = self.session.time_left()
       out_of_time = left is not None and left < WRAP_UP_SEC
