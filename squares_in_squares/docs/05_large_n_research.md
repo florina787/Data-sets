@@ -116,6 +116,10 @@ than in the previous snapshot; one differs by 1.5e-8 in side, from certification
 
 At 08:15 UTC the official metric gives **22.415757439551**, none rejected; 84 puzzles are better than at 05:10, none worse.
 
+At 12:15 UTC the official metric gives **22.379974216112**, none rejected: 1-50 4.1694, 51-300 7.6916,
+301-1000 10.5190. 180 puzzles are better than at 08:15 and none is worse. Local search alone had reached 22.4033; the other
+0.023 came from merging four independent Kaggle runs (200 minutes each) and combining their packings.
+
 ## Defects found on the way
 
 * `polish` could stop with overlaps of 1e-8 to 3e-6 at large n, and callers threw those results away: 203 of
@@ -128,6 +132,8 @@ At 08:15 UTC the official metric gives **22.415757439551**, none rejected; 84 pu
 * Chain rules for compositions are slightly optimistic: a gadget smaller than the gap with both corners empty can
   clear one neighbour, not always both. The overlap check rejected such chains, but nothing was tried instead, so
   n = 637 and 788 fell back to much larger sides (0.023 for 788). Rejected chains are now replaced by the next valid one.
+* That replacement is a random search, so it can miss with one set of gadgets what it found with another: n = 637
+  lost 0.001 in one export. `build_library.py` now banks a composition it would otherwise lose.
 * The region search once reported a fit in which a square had jumped into the frozen part. Results are now
   checked against the whole packing.
 * The mirror move in `fault.py` swapped two phases; a test now covers it.
