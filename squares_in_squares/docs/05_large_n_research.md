@@ -108,6 +108,9 @@ At 23:05 UTC the official metric gives **22.443922649879**, none rejected.
   270 polished packings had gone unused. It now removes such overlaps by dilation (cost below 1e-4 in side).
 * Compositions could overlap by up to 1e-9, just beyond the certifier's repair range; the export refused
   n = 270 and 304 until this was fixed.
+* An export made while a search was running lost up to 0.00008 in side for n = 797, 802 and 919: the search had
+  replaced a banked packing whose corner gadget those sizes used. `library.npz` now also freezes banked sources,
+  and `compare_submissions.py` checks a new entry against the last one, puzzle by puzzle.
 * The region search once reported a fit in which a square had jumped into the frozen part. Results are now
   checked against the whole packing.
 * The mirror move in `fault.py` swapped two phases; a test now covers it.

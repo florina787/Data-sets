@@ -5,6 +5,7 @@
 Searches take gadgets from every packing in the (git-ignored) pool. Exports use
 only the bank and this file, so they can be reproduced from the repository.
 """
+import hashlib
 import sys
 from pathlib import Path
 
@@ -20,6 +21,12 @@ bank = Bank(ROOT / "results" / "bank")
 A = gadget_table(bank, pool=ROOT / "results" / "pool")
 live = set(np.unique(A.G[:, 5].astype(int) // 8))
 keep = {name.removesuffix(".npy"): A.src[i] for name, i in A.used.items() if i in live}
+# Banked sources too: a running search may replace one by a packing that is better for
+# its own n but lacks the corner gadget, before the export reads the bank.
+named = set(A.used.values())
+for i in live - named:
+    P = np.ascontiguousarray(A.src[i])
+    keep[f"n{len(P):04d}_live{hashlib.sha1(P.tobytes()).hexdigest()[:12]}"] = P
 np.savez_compressed(ROOT / "results" / "library.npz", **keep)
 print(f"total with pool {total_score(A.side):.6f}; kept {len(keep)} of {len(A.used)} sources", flush=True)
 print(f"total from bank and library {total_score(gadget_table(bank).side):.6f}")
