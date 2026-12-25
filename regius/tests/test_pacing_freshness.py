@@ -67,41 +67,7 @@ def test_wrap_up_on_gateway_budget(monkeypatch):
   assert any("PROTECT mode: 90%" in line for line in s.logs)
 
 
-class StatSession(FakeSession):
-  """Answers the harness's `stat` freshness probe with controllable modification times."""
-
-  def __init__(self, *a, **k):
-    super().__init__(*a, **k)
-    self.mtime = 1000
-
-  async def exec(self, command, timeout_sec=120):
-    if command.startswith("stat "):
-      return {"exit_code": 0, "output": f"{self.mtime} /out/r.csv"}
-    if command.startswith("touch"):
-      self.mtime += 1
-      return {"exit_code": 0, "output": ""}
-    return await super().exec(command, timeout_sec)
-
-
-def test_stale_deliverable_gets_a_rebuild_request(monkeypatch):
-  monkeypatch.setattr(serve, "STALE_CALLS", 20)
-  s = StatSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
-  seen = []
-  replies = [reply(call("bash", command="analyse")) for _ in range(45)] + [reply({"text": "done"})]
-  script(monkeypatch, replies, seen)
-  run(s)
-  nags = [l for l in s.logs if "] freshness:" in l]
-  assert len(nags) == 1 and "not rewritten for 20 calls" in nags[0]  # call 30: unchanged since call 10
-  assert "REGIUS freshness check" in str(seen[30])
-
-
-def test_fresh_deliverable_is_left_alone(monkeypatch):
-  monkeypatch.setattr(serve, "STALE_CALLS", 20)
-  s = StatSession("Produce /out/r.csv", files={"/out/r.csv": "x"})
-  replies = [reply(call("bash", command="touch /out/r.csv")) for _ in range(45)] + [reply({"text": "done"})]
-  script(monkeypatch, replies)
-  run(s)
-  assert not [l for l in s.logs if "] freshness:" in l]
+# freshness by content hash and the mandatory correction are tested in test_correction.py
 
 
 def test_collapse_has_hysteresis(monkeypatch):

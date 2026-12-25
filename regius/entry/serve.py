@@ -35,6 +35,12 @@ RESULT_CHARS = int(os.environ.get("REGIUS_RESULT_CHARS", "12000"))  # a longer t
 CUT_KEEP = 1_500           # what an old tool result keeps once the context is full
 RETRY_WAITS = (5, 15, 30, 60, 120, 120, 240)
 MAX_NUDGES = 4
+CORRECTION_TURNS = 2       # forced writing turns per correction attempt
+CORRECTION_ATTEMPTS = 2    # the first request, then one more explicit retry; then give up
+MAX_CORRECTIONS = 3        # correction cycles per run
+CORRECTION_TOOLS = ["read_file", "write_file", "bash"]  # MCP tools are withheld during a correction
+SEARCH_EXTRA = ["/tmp"]     # where working copies of archive members are looked for (besides the output folders)
+REGRESSION_RATIO = 0.5     # a deliverable this much less complete than the best checkpoint is restored
 FRESH_EVERY = 10          # calls between in-run deliverable freshness checks
 STALE_CALLS = int(os.environ.get("REGIUS_STALE_CALLS", "25"))  # calls without a rebuild before REGIUS insists
 MASK_STEP = 60_000        # after a collapse, the prompt must grow this much more before the next one
@@ -108,6 +114,9 @@ actually perform it with the tool."""
 WRAP_UP = "Time is almost up. Do not start new work. Reply now, without calling a tool, with your summary."
 WRAP_UP_BUDGET = ("The cost budget is almost used up. Do not start new work. Reply now, without calling a tool, "
                   "with your summary of each deliverable and its state.")
+WRAP_UP_CORRECTION = ("A mandatory correction of the deliverables failed twice, so the work phase has ended. Reply "
+                      "now, without calling a tool, with your summary; say plainly which deliverables are "
+                      "incomplete and which defects remain.")
 PROTECT = ("REGIUS budget guard: {pct:.0f}% of the cost budget is used. Switch to PROTECT mode now: stop exploring, "
            "bring every required deliverable to a complete, verified state at its exact path, then summarise.")
 
@@ -196,42 +205,106 @@ class MCPServer(taskbridge.MCPClient):
     return f"error: {text}" if result.get("isError") else text
 
 
-def review_flags(path: str, rep: dict[str, Any]) -> list[str]:
-  """Turns an inspection report into generic red flags. Task-independent; each is a prompt to check."""
-  flags = []
+def review_items(path: str, rep: dict[str, Any], stale: list[dict] | None = None) -> list[dict[str, Any]]:
+  """Turns an inspection report into generic review items. Task-independent; each is a prompt to check.
+
+  Each item: key (stable, to tell later whether it was fixed), critical (blocks completion), text, and
+  optionally measure/better (a number that must move up or down for the defect to count as improved).
+  """
+  items: list[dict[str, Any]] = []
   name = os.path.basename(path)
+
+  def add(key, critical, text, measure=None, better=None):
+    items.append({"key": f"{name}|{key}", "critical": critical, "text": text, "measure": measure, "better": better})
+
+  if not rep.get("exists", True):
+    add("missing", True, f"{name}: does not exist")
+    return items
+  if rep.get("parse_failure"):
+    add("parse_failure", True, f"{name}: could not be inspected ({rep['parse_failure']})")
   if rep.get("not_a_valid_zip"):
-    flags.append(f"{name}: is not a valid zip archive - build it with zipfile/zip from the final files")
+    add("zip_invalid", True, f"{name}: is not a valid zip archive - build it with zipfile/zip from the final files")
   if rep.get("zip_corrupt_member"):
-    flags.append(f"{name}: zip member {rep['zip_corrupt_member']} is corrupt")
+    add("zip_corrupt", True, f"{name}: zip member {rep['zip_corrupt_member']} is corrupt")
+  for st in stale or []:
+    add(f"stale:{st['member']}", True, f"{name}: not rebuilt after {st['newer_file']} changed (member "
+        f"{st['member']} differs) - rebuild the archive from the final files")
   for part in rep.get("parts", []):
     label = part.get("table") or part.get("file") or "?"
     if part.get("error"):
-      flags.append(f"{label}: {part['error']}")
+      add(f"{label}|error", True, f"{label}: {part['error']}")
     if part.get("placeholders"):
-      flags.append(f"{label}: {part['placeholders']} placeholder value(s) (TBD/TODO/...)")
+      add(f"{label}|placeholders", True, f"{label}: {part['placeholders']} placeholder value(s) (TBD/TODO/...)",
+          part["placeholders"], "down")
     if part.get("table") is not None:
       if part.get("rows", 0) <= 1:
-        flags.append(f"{label}: only {part.get('rows', 0)} data row(s) - is it complete?")
+        add(f"{label}|rows", True, f"{label}: only {part.get('rows', 0)} data row(s) - is it complete?",
+            part.get("rows", 0), "up")
       if part.get("empty_cells"):
-        flags.append(f"{label}: {part['empty_cells']} empty cell(s) under the header")
+        add(f"{label}|empty", False, f"{label}: {part['empty_cells']} empty cell(s) under the header",
+            part["empty_cells"], "down")
       if part.get("numbers_stored_as_text"):
-        flags.append(f"{label}: {part['numbers_stored_as_text']} number(s) stored as text")
+        add(f"{label}|textnum", False, f"{label}: {part['numbers_stored_as_text']} number(s) stored as text",
+            part["numbers_stored_as_text"], "down")
     if part.get("characters") is not None and part["characters"] < 500:
-      flags.append(f"{label}: only {part['characters']} characters - is it complete?")
+      add(f"{label}|short", True, f"{label}: only {part['characters']} characters - is it complete?",
+          part["characters"], "up")
     reg = part.get("register")
     if reg:
       if reg.get("rows_missing_document_or_clause"):
-        flags.append(f"{label}: {reg['rows_missing_document_or_clause']} register row(s) without document or clause")
+        add(f"{label}|nocite", True, f"{label}: {reg['rows_missing_document_or_clause']} register row(s) without "
+            "document or clause", reg["rows_missing_document_or_clause"], "down")
       if reg.get("rows_citing_superseded_words"):
-        flags.append(f"{label}: {reg['rows_citing_superseded_words']} register row(s) cite a document described "
-                     "as superseded/cancelled - cite the document in force instead")
+        add(f"{label}|superseded", True, f"{label}: {reg['rows_citing_superseded_words']} register row(s) cite a "
+            "document described as superseded/cancelled - cite the document in force instead",
+            reg["rows_citing_superseded_words"], "down")
       uncited = [d for d, _ in reg.get("documents_with_requirements_never_cited", [])]
       if uncited:
-        flags.append(f"{label}: {reg.get('rows', 0)} rows. Project documents containing requirement language that "
-                     f"the register never cites (check each: governing -> add its requirements; reference-only, "
-                     f"superseded or cancelled -> leave out): " + "; ".join(uncited[:15]))
-  return flags
+        add(f"{label}|uncited", True, f"{label}: {reg.get('rows', 0)} rows. Project documents containing requirement "
+            "language that the register never cites (check each: governing -> add its requirements; "
+            "reference-only, superseded or cancelled -> leave out): " + "; ".join(uncited[:15]), len(uncited), "down")
+  return items
+
+
+def review_flags(path: str, rep: dict[str, Any], stale: list[dict] | None = None) -> list[str]:
+  return [i["text"] for i in review_items(path, rep, stale)]
+
+
+def completeness(rep: dict[str, Any]) -> float:
+  """A size-of-content measure used only to tell whether a write made a deliverable much less complete."""
+  if not rep or not rep.get("exists", True):
+    return 0.0
+  total = float(len(rep.get("zip_members") or []))
+  for part in rep.get("parts", []):
+    total += part.get("rows", 0) or 0
+    total += (part.get("characters", 0) or 0) / 200.0
+  return total
+
+
+def judge(before: list[dict], after: list[dict], targets: list[dict], changed: bool) -> dict[str, Any]:
+  """Did a correction turn fix what it was asked to fix? A changed file alone is not a correction."""
+  if not changed:
+    return {"outcome": "unchanged", "resolved": [], "improved": [], "remaining": targets, "new": []}
+  now = {i["key"]: i for i in after}
+  resolved, improved, remaining = [], [], []
+  for t in targets:
+    a = now.get(t["key"])
+    if a is None:
+      resolved.append(t)
+    elif t.get("measure") is not None and a.get("measure") is not None and (
+        (t["better"] == "up" and a["measure"] > t["measure"]) or (t["better"] == "down" and a["measure"] < t["measure"])):
+      improved.append(a)
+    else:
+      remaining.append(a)
+  seen = {i["key"] for i in before}
+  new = [i for i in after if i["critical"] and i["key"] not in seen]
+  if not remaining and not improved and not new:
+    outcome = "corrected"
+  elif resolved or improved:
+    outcome = "partial"
+  else:
+    outcome = "not_corrected"
+  return {"outcome": outcome, "resolved": resolved, "improved": improved, "remaining": remaining, "new": new}
 
 
 class Regius:
@@ -254,7 +327,13 @@ class Regius:
     self.remote_budget: list[float] = []  # [remaining at first answer, latest remaining] from the gateway
     self.mask_at = MASK_AT_TOKENS
     self.mask_pending = False
-    self.fresh = {"mtime": {}, "changed_at": 0, "nagged_at": 0}
+    self.fresh = {"hash": {}, "changed_at": 0, "nagged_at": 0}
+    self.corr: dict[str, Any] | None = None   # an active mandatory correction
+    self.corrections = 0
+    self.unresolved: list[str] = []           # defects a failed correction left open
+    self.stop_work = False                    # a correction failed twice: summarise and stop
+    self.best: dict[str, Any] | None = None   # best checkpoint so far: label, completeness, hashes
+    self.checkpoints: list[dict[str, Any]] = []
 
   async def log(self, text: str) -> None:
     await self.session.log(f"[REGIUS] {text}")
@@ -357,17 +436,185 @@ class Regius:
 
   async def review(self) -> list[str]:
     """Deterministic release review of every named deliverable: returns red flags to check (not verdicts)."""
-    flags: list[str] = []
+    st = await self.deliverable_state()
+    return [i["text"] for i in self.items_of(st)] if st else []
+
+  # ---------- deliverable state, checkpoints and mandatory correction ----------
+  async def deliverable_state(self) -> dict[str, Any] | None:
+    paths = self.deliverables()
+    if not paths:
+      return None
     cands = f"{TOOL_DIR}/requirement_candidates.tsv" if self.mined else ""
-    for path in self.deliverables():
-      try:
-        r = await self.session.exec(
-          f"python3 {TOOL_DIR}/inspect_tool.py inspect {shlex.quote(path)} {cands}".strip(), 120)
-        rep = json.loads((r.get("output") or "").strip().splitlines()[-1])
-      except (taskbridge.TaskError, ValueError, IndexError):
-        continue
-      flags += review_flags(path, rep)
-    return flags
+    search = sorted({os.path.dirname(p) for p in paths} | {self.session.workdir or "/app"} | set(SEARCH_EXTRA))
+    cmd = (f"python3 {TOOL_DIR}/inspect_tool.py state --cands {shlex.quote(cands) if cands else chr(39) * 2} "
+           f"--search {shlex.quote(','.join(search))} --skip {TOOL_DIR}/checkpoints -- "
+           + " ".join(shlex.quote(p) for p in paths))
+    try:
+      r = await self.session.exec(cmd, 180)
+      st = json.loads((r.get("output") or "").strip().splitlines()[-1])
+      return st if isinstance(st.get("files"), dict) else None
+    except (taskbridge.TaskError, ValueError, IndexError, AttributeError):
+      return None
+
+  @staticmethod
+  def items_of(st: dict[str, Any] | None) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for path, e in (st or {}).get("files", {}).items():
+      rep = e.get("report") or {"exists": e.get("exists", False)}
+      items += review_items(path, rep, e.get("stale_members"))
+    return items
+
+  @staticmethod
+  def hashes(st: dict[str, Any]) -> dict[str, str]:
+    return {p: e.get("sha256", "") for p, e in st.get("files", {}).items()}
+
+  @staticmethod
+  def total_completeness(st: dict[str, Any]) -> float:
+    return sum(completeness(e.get("report") or {}) for e in st.get("files", {}).values())
+
+  async def save_checkpoint(self, st: dict[str, Any], why: str) -> None:
+    """Keeps a recoverable copy of the deliverables after a meaningful update, with a manifest."""
+    paths = [p for p, e in st["files"].items() if e.get("exists")]
+    if not paths:
+      return
+    label = f"c{len(self.checkpoints) + 1:02d}"
+    store = f"{TOOL_DIR}/checkpoints"
+    try:
+      r = await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py checkpoint --store {store} --label {label} -- "
+                                  + " ".join(shlex.quote(p) for p in paths), 120)
+      json.loads((r.get("output") or "").strip().splitlines()[-1])
+    except (taskbridge.TaskError, ValueError, IndexError):
+      return
+    entry = {"label": label, "call": self.calls, "why": why, "completeness": round(self.total_completeness(st), 1),
+             "critical_defects": sum(1 for i in self.items_of(st) if i["critical"]), "sha256": self.hashes(st)}
+    self.checkpoints.append(entry)
+    if self.best is None or entry["completeness"] >= self.best["completeness"]:
+      self.best = entry
+    try:
+      await self.session.write_file(f"{store}/manifest.json", json.dumps(
+        {"best": self.best["label"], "checkpoints": self.checkpoints}, indent=1))
+    except taskbridge.TaskError:
+      pass
+    await self.log(f"checkpoint {label} ({why}): completeness {entry['completeness']}, "
+                   f"{entry['critical_defects']} critical defect(s)")
+
+  async def guard_regression(self, st: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Never lets a skeleton or a much smaller file replace a more complete saved deliverable."""
+    if not self.best or self.hashes(st) == self.best["sha256"]:
+      return st, ""
+    now = self.total_completeness(st)
+    if now >= REGRESSION_RATIO * self.best["completeness"]:
+      return st, ""
+    paths = list(self.best["sha256"])
+    try:
+      await self.session.exec(f"python3 {TOOL_DIR}/inspect_tool.py restore --store {TOOL_DIR}/checkpoints "
+                              f"--label {self.best['label']} -- " + " ".join(shlex.quote(p) for p in paths), 120)
+    except taskbridge.TaskError:
+      return st, ""
+    await self.log(f"regression: completeness {now:.1f} < {REGRESSION_RATIO} x {self.best['completeness']}; "
+                   f"restored checkpoint {self.best['label']}")
+    restored = await self.deliverable_state() or st
+    return restored, (f"REGIUS restored checkpoint {self.best['label']}: your last write made the deliverables much "
+                      f"less complete (completeness {now:.1f} against {self.best['completeness']}). Edit the restored "
+                      "files; never replace finished content with a skeleton.")
+
+  def correction_text(self, attempt: int) -> str:
+    c = self.corr
+    files = sorted({t["key"].split("|")[0] for t in c["targets"]})
+    paths = [p for p in self.deliverables() if os.path.basename(p) in files] or self.deliverables()
+    defects = "\n- " + "\n- ".join(t["text"] for t in c["targets"][:12])
+    if attempt == 1:
+      return ("REGIUS mandatory correction (enforced by the harness): the deliverables on disk have critical defects "
+              f"and have not been rewritten for {c['idle']} model calls. Your next turns are writing turns: only "
+              "read_file, write_file and bash are available, and the harness checks the files' contents afterwards. "
+              f"Rebuild {', '.join(paths)} now from your current results (partial content is fine; skeletons are "
+              f"not) and fix these defects:{defects}\nIf the deliverable is a zip, rebuild the zip after changing its "
+              "files. Research comes after the files are written.")
+    return ("REGIUS mandatory correction, final attempt: the deliverables were not corrected. Do exactly this, now, in "
+            "this turn: (1) write_file a Python script that builds every file from the data you already have; "
+            f"(2) run it with bash; (3) rebuild {', '.join(paths)} so the archive contains the new files. Defects to "
+            f"fix:{defects}\nIf this attempt does not change and improve the files, the harness keeps the best saved "
+            "version and ends the work phase.")
+
+  async def start_correction(self, st: dict[str, Any], idle: int) -> str:
+    items = self.items_of(st)
+    targets = [i for i in items if i["critical"]]
+    self.corrections += 1
+    self.corr = {"targets": targets, "before": items, "hashes": self.hashes(st), "attempt": 1,
+                 "turns_left": CORRECTION_TURNS, "idle": idle, "started": self.calls}
+    await self.log(f"correction {self.corrections}: mandatory writing turn; {len(targets)} critical defect(s): "
+                   + " | ".join(t["text"] for t in targets)[:400])
+    return self.correction_text(1)
+
+  async def after_correction_turn(self, wrote: bool) -> str:
+    """Checks what a forced writing turn changed. Returns the message for the model."""
+    c = self.corr
+    st = await self.deliverable_state()
+    if st is None:  # cannot verify: do not hold the model in a loop it cannot leave
+      self.corr = None
+      await self.log("correction: deliverable state unavailable; correction ended unverified")
+      return "REGIUS could not inspect the deliverables; continue the task."
+    st, restored = await self.guard_regression(st)
+    items = self.items_of(st)
+    changed = self.hashes(st) != c["hashes"] and not restored
+    v = judge(c["before"], items, c["targets"], changed)
+    await self.log(f"correction {self.corrections} attempt {c['attempt']}: {v['outcome']}; resolved "
+                   f"{len(v['resolved'])}, improved {len(v['improved'])}, remaining {len(v['remaining'])}, "
+                   f"new {len(v['new'])}")
+    if v["outcome"] in ("corrected", "partial"):
+      self.corr = None
+      self.fresh.update(hash=self.hashes(st), changed_at=self.calls)
+      await self.save_checkpoint(st, f"correction {self.corrections} {v['outcome']}")
+      open_ = v["remaining"] + v["new"]
+      self.open_flags = [i["text"] for i in open_]
+      msg = (f"REGIUS correction verified on disk ({v['outcome']}): {len(v['resolved'])} defect(s) resolved, "
+             f"{len(v['improved'])} improved.")
+      if open_:
+        msg += " Still open, fix them as you continue:\n- " + "\n- ".join(i["text"] for i in open_[:10])
+      return (restored + "\n" if restored else "") + msg
+    reason = {"unchanged": "no deliverable changed (same content hash" + ("; you did not call a tool" if not wrote
+                           else "; a write elsewhere or a touch does not count") + ")",
+              "not_corrected": "the files changed but none of the listed defects was fixed or improved"}[v["outcome"]]
+    stale = [i["text"] for i in items if "|stale:" in i["key"]]
+    if stale:
+      reason += "; the archive is out of date: " + "; ".join(stale[:3])
+    c["turns_left"] -= 1
+    if c["turns_left"] > 0:
+      return (restored + "\n" if restored else "") + (f"REGIUS correction not verified: {reason}. This is still a "
+                                                      "mandatory writing turn.")
+    if c["attempt"] < CORRECTION_ATTEMPTS:
+      c["attempt"] += 1
+      c["turns_left"] = CORRECTION_TURNS
+      return (restored + "\n" if restored else "") + f"REGIUS correction not verified: {reason}.\n" + self.correction_text(2)
+    # bounded: give up, keep the best saved version, stop spending model calls on work
+    self.corr = None
+    self.unresolved = [t["text"] for t in v["remaining"] + v["new"]] or [t["text"] for t in c["targets"]]
+    self.stop_work = True
+    await self.log(f"correction {self.corrections} failed after {CORRECTION_ATTEMPTS} attempts; work phase ends")
+    return (restored + "\n" if restored else "") + (f"REGIUS correction failed twice ({reason}). The harness keeps the "
+            "best saved version and ends the work phase.")
+
+  async def finish(self, message: str | None) -> str:
+    """Final verification on disk: restores the best checkpoint after a regression and states open defects,
+    so the final message cannot claim completion that the files do not show."""
+    message = message or ""
+    st = await self.deliverable_state()
+    if st is None:
+      return message
+    st, restored = await self.guard_regression(st)
+    critical = [i["text"] for i in self.items_of(st) if i["critical"]]
+    notes = []
+    if restored:
+      notes.append(f"the last write made the deliverables much less complete, so checkpoint {self.best['label']} "
+                   "was restored")
+    if self.unresolved:
+      notes.append("a mandatory correction failed twice")
+    if critical and "REGIUS release review (harness" not in message:
+      notes.append("critical deliverable defects still open: " + "; ".join(critical)[:2500])
+    if notes:
+      message += "\n\nREGIUS final verification (harness, deterministic, checked on disk): " + "; ".join(notes) + "."
+    self.session.final_message = message
+    return message
 
   async def prepare(self) -> str:
     """Before any model call: create the folders of the named deliverables and check they are writable.
@@ -415,9 +662,11 @@ class Regius:
         "systemInstruction": {"parts": [{"text": self.system}]},
         "contents": self.contents,
         "tools": [{"functionDeclarations": self.tools}],
-        "toolConfig": {"functionCallingConfig": {"mode": "NONE" if wrap_up else "AUTO"}},
+        "toolConfig": {"functionCallingConfig": {"mode": "NONE" if wrap_up else "AUTO"}},  # tools unchanged: cache
         "generationConfig": {"maxOutputTokens": MAX_OUTPUT_TOKENS},
     }
+    if self.corr is not None and not wrap_up:  # mandatory writing turn: a tool call is required
+      payload["toolConfig"] = {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": CORRECTION_TOOLS}}
     if THINKING:
       payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": THINKING}
     chars = self._request_chars(payload)
@@ -512,34 +761,32 @@ class Regius:
     return None
 
   async def freshness(self) -> str:
-    """In-run check: has any named deliverable been rewritten recently? Returns a reminder or ""."""
-    paths = self.deliverables()
-    if not paths:
+    """In-run check by content hash: checkpoints meaningful updates, restores regressions, and starts a
+    mandatory correction when the deliverables are stale and have critical defects. Returns a message or ""."""
+    st = await self.deliverable_state()
+    if st is None:
       return ""
-    cmd = "stat -c '%Y %n' " + " ".join(shlex.quote(p) for p in paths) + " 2>/dev/null"
-    try:
-      r = await self.session.exec(cmd, 30)
-    except taskbridge.TaskError:
-      return ""
-    mtimes = {}
-    for line in (r.get("output") or "").splitlines():
-      stamp, _, name = line.partition(" ")
-      if stamp.isdigit():
-        mtimes[name] = int(stamp)
-    if mtimes != self.fresh["mtime"]:
-      self.fresh["mtime"], self.fresh["changed_at"] = mtimes, self.calls
-      return ""
+    st, restored = await self.guard_regression(st)
+    hashes = self.hashes(st)
+    if hashes != self.fresh["hash"]:
+      first = not self.fresh["hash"]
+      self.fresh["hash"], self.fresh["changed_at"] = hashes, self.calls
+      if not restored and any(hashes.values()):
+        await self.save_checkpoint(st, "first state" if first else "update")
+      return restored
     idle = self.calls - self.fresh["changed_at"]
     if idle < STALE_CALLS or self.calls - self.fresh["nagged_at"] < STALE_CALLS:
-      return ""
+      return restored
     self.fresh["nagged_at"] = self.calls
-    flags = await self.review()
-    await self.log(f"freshness: deliverables not rewritten for {idle} calls; {len(flags)} review flag(s)")
+    items = self.items_of(st)
+    await self.log(f"freshness: deliverables not rewritten for {idle} calls; {len(items)} review flag(s)")
+    if any(i["critical"] for i in items) and self.corrections < MAX_CORRECTIONS:
+      return await self.start_correction(st, idle)
     text = (f"REGIUS freshness check: the deliverables have not been rewritten for {idle} model calls. The file "
             "on disk is what gets graded if the run ends now. Rebuild every deliverable from your current "
             "results (partial is fine), then continue.")
-    if flags:
-      text += " Current state of the file on disk:\n- " + "\n- ".join(flags[:6])
+    if items:
+      text += " Current state of the file on disk:\n- " + "\n- ".join(i["text"] for i in items[:6])
     return text
 
   async def report_usage(self, data: dict[str, Any]) -> None:
@@ -559,6 +806,10 @@ class Regius:
 
   # ---------- main loop ----------
   async def solve(self) -> str:
+    result = await self.work()
+    return await self.finish(result)
+
+  async def work(self) -> str:
     try:
       self.budget = Budget.from_env(MODEL)
     except BudgetError as exc:
@@ -582,9 +833,9 @@ class Regius:
       out_of_time = left is not None and left < WRAP_UP_SEC
       used = self.budget_fraction()
       out_of_budget = used is not None and used >= WRAP_BUDGET_AT
-      wrap_up = out_of_time or out_of_budget
-      ask = WRAP_UP if out_of_time else WRAP_UP_BUDGET
-      if wrap_up and self.contents[-1]["parts"][-1].get("text") not in (WRAP_UP, WRAP_UP_BUDGET):
+      wrap_up = out_of_time or out_of_budget or self.stop_work
+      ask = WRAP_UP if out_of_time else (WRAP_UP_CORRECTION if self.stop_work and not out_of_budget else WRAP_UP_BUDGET)
+      if wrap_up and self.contents[-1]["parts"][-1].get("text") not in (WRAP_UP, WRAP_UP_BUDGET, WRAP_UP_CORRECTION):
         self.contents.append({"role": "user", "parts": [{"text": ask}]})
       try:
         data = await self.call_model(wrap_up)
@@ -629,13 +880,20 @@ class Regius:
         await self.log(f"nudge {nudges}: output limit reached; truncated reply discarded")
         self.contents.append({"role": "user", "parts": [{"text": ask}]})
         continue
+      if self.corr is not None and not wrap_up and not calls:  # a refusal is not a summary during a correction
+        if parts:
+          self.contents.append(content)
+        msg = await self.after_correction_turn(wrote=False)
+        self.contents.append({"role": "user", "parts": [{"text": msg}]})
+        continue
       if text.strip() and not calls:  # text beside tool calls is working chatter, not a summary
         self.session.final_message = text
         self.summary_written = True
       if parts:
         self.contents.append(content)  # returned unchanged: keeps thought signatures
       if wrap_up:
-        await self.log(f"wrap-up ({'time' if out_of_time else 'budget'}): {self.calls} model calls, "
+        await self.log(f"wrap-up ({'time' if out_of_time else 'budget' if out_of_budget else 'failed correction'}): "
+                       f"{self.calls} model calls, "
                        f"{self.budget.summary()}")
         return (self.session.final_message if self.summary_written else None) or await self.status()
       if not calls:
@@ -691,6 +949,10 @@ class Regius:
         responses.append({"functionResponse": response})
       if left is not None:
         responses[-1]["functionResponse"]["response"]["minutes_left"] = int(self.session.time_left() // 60)
+      if self.corr is not None:  # verify the forced writing turn before anything else
+        responses.append({"text": await self.after_correction_turn(wrote=True)})
+        self.contents.append({"role": "user", "parts": responses})
+        continue
       due = self.calls >= SKELETON_AFTER_CALLS and (self.calls - SKELETON_AFTER_CALLS) % SKELETON_RECHECK == 0
       if not skeleton_ok and due and reminders < SKELETON_REMINDERS:
         missing = await self.missing()
@@ -702,13 +964,23 @@ class Regius:
                             + ", ".join(missing) + ". Before further analysis, create each one now at that exact "
                             "path in the required format (placeholder content is acceptable for now; replace it "
                             "before release), so that a valid file exists if time or the model runs out."})
+      elif not skeleton_ok and due and self.corr is None and self.corrections < MAX_CORRECTIONS:
+        # the reminders were ignored: creating the files becomes a mandatory writing turn
+        missing = await self.missing()
+        skeleton_ok = not missing
+        st = await self.deliverable_state() if missing else None
+        if st is not None:
+          await self.log(f"skeleton: {len(missing)} deliverable(s) still missing after {reminders} reminders")
+          responses.append({"text": await self.start_correction(st, self.calls)})
       used = self.budget_fraction()
+      protected_now = False
       if not protected and used is not None and used >= PROTECT_AT:
         protected = True
         await self.log(f"PROTECT mode: {100 * used:.0f}% of the budget used")
         responses.append({"text": PROTECT.format(pct=100 * used)})
         self.fresh["nagged_at"] = -STALE_CALLS  # the next freshness check may insist at once
-      if skeleton_ok and self.calls % FRESH_EVERY == 0:
+        protected_now = True
+      if skeleton_ok and (self.calls % FRESH_EVERY == 0 or protected_now):
         reminder = await self.freshness()
         if reminder:
           responses.append({"text": reminder})

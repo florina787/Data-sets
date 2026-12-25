@@ -17,3 +17,6 @@ n = 3 runs on 2 tasks (electrical, mechanical). Too few for rates; read as categ
 What the grader rewarded even in failing runs: hard families H01, H03, H09, H10, H11 were at 1.0 in pilot2-t1
 (the model's engineering on methods, depth, excavation, short circuit, trees was right), but they count
 only if every hard family passes.
+
+| F9 | **Deliverable never created, reminders ignored** | fake-model run in the real container, 2026-12-25: 3,050 calls, no file | task scores 0 | fixed: forced writing turn after 3 reminders; bounded at 23 calls (P0 report) |
+| F10 | **Freshness requests ignored** | pair-a: 2 requests, no rebuild | stale file graded | fixed: forced writing turn, content-hash verification, bounded give-up (P0 report) |

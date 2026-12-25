@@ -362,12 +362,125 @@ def inspect(path: str, candidates: str | None = None) -> dict:
   return rep
 
 
+# ---------- deliverable state, archive freshness, checkpoints ----------
+def sha256(path: str) -> str:
+  import hashlib
+  h = hashlib.sha256()
+  with open(path, "rb") as fh:
+    for block in iter(lambda: fh.read(1 << 20), b""):
+      h.update(block)
+  return h.hexdigest()
+
+
+def zip_sync(path: str, search: list[str], skip: str = "") -> list[dict]:
+  """Members of a zip that have a same-named file on disk that is newer than the zip and differs from the
+  member: the archive was not rebuilt after that file changed. Generic: names are matched, not tasks."""
+  import hashlib
+  if not zipfile.is_zipfile(path):
+    return []
+  zmtime = os.path.getmtime(path)
+  with zipfile.ZipFile(path) as z:
+    members = {os.path.basename(i.filename): i.filename for i in z.infolist() if not i.is_dir()}
+    digests = {b: hashlib.sha256(z.read(n)).hexdigest() for b, n in members.items()}
+  stale, seen, walked = [], set(), 0
+  for top in search:
+    for dirpath, dirnames, files in os.walk(top):
+      dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__")
+                     and not (skip and os.path.join(dirpath, d).startswith(skip))]
+      for name in files:
+        walked += 1
+        if walked > 50_000:
+          return stale
+        if name not in members:
+          continue
+        f = os.path.join(dirpath, name)
+        if f in seen or os.path.abspath(f) == os.path.abspath(path):
+          continue
+        seen.add(f)
+        try:
+          if os.path.getmtime(f) > zmtime + 1 and os.path.getsize(f) < MAX_BYTES and sha256(f) != digests[name]:
+            stale.append({"member": members[name], "newer_file": f})
+        except OSError:
+          continue
+  return stale
+
+
+def state(paths: list[str], candidates: str | None, search: list[str], skip: str = "") -> dict:
+  """One call for everything the harness checks: hash, time, size, inspection and archive freshness."""
+  out = {}
+  for p in paths:
+    if not os.path.exists(p):
+      out[p] = {"exists": False}
+      continue
+    st = os.stat(p)
+    entry = {"exists": True, "sha256": sha256(p), "mtime": st.st_mtime, "size": st.st_size}
+    try:
+      entry["report"] = inspect(p, candidates)
+    except Exception as exc:  # pylint: disable=broad-except
+      entry["report"] = {"deliverable": p, "exists": True, "parse_failure": f"{type(exc).__name__}: {exc}"[:300]}
+    if p.lower().endswith(".zip"):
+      entry["stale_members"] = zip_sync(p, [d for d in search if os.path.isdir(d)], skip)
+    out[p] = entry
+  return {"files": out}
+
+
+def checkpoint(store: str, label: str, paths: list[str]) -> dict:
+  import shutil
+  dest = os.path.join(store, label)
+  os.makedirs(dest, exist_ok=True)
+  saved = {}
+  for i, p in enumerate(paths):
+    if os.path.exists(p):
+      target = os.path.join(dest, f"{i}_{os.path.basename(p)}")
+      shutil.copy2(p, target)
+      saved[p] = {"copy": target, "sha256": sha256(target)}
+  return {"label": label, "files": saved}
+
+
+def restore(store: str, label: str, paths: list[str]) -> dict:
+  import shutil
+  src = os.path.join(store, label)
+  done = {}
+  for i, p in enumerate(paths):
+    c = os.path.join(src, f"{i}_{os.path.basename(p)}")
+    if os.path.exists(c):
+      os.makedirs(os.path.dirname(p) or "/", exist_ok=True)
+      shutil.copy2(c, p)
+      done[p] = sha256(p)
+  return {"restored": done}
+
+
+def _opts(argv: list[str]) -> tuple[dict, list[str]]:
+  opts, rest = {}, []
+  it_ = iter(argv)
+  for a in it_:
+    if a == "--":
+      rest += list(it_)
+      break
+    if a.startswith("--"):
+      opts[a[2:]] = next(it_, "")
+    else:
+      rest.append(a)
+  return opts, rest
+
+
 def main(argv: list[str]) -> int:
   if len(argv) >= 3 and argv[0] == "mine":
     print(json.dumps(mine(argv[1], argv[2], argv[3] if len(argv) > 3 else None)))
     return 0
   if len(argv) >= 2 and argv[0] == "inspect":
     print(json.dumps(inspect(argv[1], argv[2] if len(argv) > 2 else None)))
+    return 0
+  if argv and argv[0] in ("state", "checkpoint", "restore"):
+    opts, paths = _opts(argv[1:])
+    if argv[0] == "state":
+      res = state(paths, opts.get("cands") or None, [d for d in opts.get("search", "").split(",") if d],
+                  opts.get("skip", ""))
+    elif argv[0] == "checkpoint":
+      res = checkpoint(opts["store"], opts["label"], paths)
+    else:
+      res = restore(opts["store"], opts["label"], paths)
+    print(json.dumps(res))
     return 0
   print(__doc__)
   return 2
