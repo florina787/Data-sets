@@ -108,3 +108,13 @@ def test_saved_document_and_recorded_action_are_reported_with_their_limits(world
   assert "named targets found: Correspondence/Client/Memo_X" in out
   assert "mail (1 file(s))" in out and "content not verified" in out
   assert "NOT found" not in out
+
+
+def test_unsupported_format_is_flagged_and_counted():
+  rep = {"exists": True, "bytes": 22, "parts": [{"file": "model.ifc", "bytes": 22}]}
+  items = serve.review_items("/w/submission/model.ifc", rep)
+  assert [i["key"] for i in items] == ["model.ifc|model.ifc|uninspected"] and not items[0]["critical"]
+  st = {"files": {"/w/a.ifc": {"exists": True, "report": rep},
+                  "/w/b.csv": {"exists": True, "report": {"exists": True, "parts": [{"table": "b.csv", "rows": 3}]}},
+                  "/w/c.zip": {"exists": False}}}
+  assert serve.coverage(st) == {"deliverables": 3, "inspected": 1, "existence_only": 1, "missing": 1}

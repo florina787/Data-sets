@@ -1,0 +1,30 @@
+task,job,infrastructure,application_exit,model_requests,final_report,deliverables_recognised,tool_world,corrections,early_stop,trial_exception,grading,reward_fake_model_not_a_score
+backfeed-energization-reply,,"not run: image build failed (sandbox CA missing for wget; fixed), then retried: disk allowance exceeded starting the environment",,,,,,,,,,
+cooling-water-flush-plan,cooling-water-flush-plan__iEiyBQ2,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+data-center-site-model,data-center-site-model__4W7NQeV,started,done,14,no,files=1 folders=0,no,0,no,,graded,0.0
+data-hall-device-takeoff,data-hall-device-takeoff__gi6KTez,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+data-hall-mep-routing,data-hall-mep-routing__dN6YyS3,started,done,21,release review,files=3 folders=0,no,0,no,,graded,0.0
+data-hall-mep-routing-offset,data-hall-mep-routing-offset__e8oL8Ma,started,done,21,release review,files=3 folders=0,no,0,no,,graded,0.0
+division-26-specifications,division-26-specifications__bjcRLAh,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+emergency-spillway-check,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+engineers-estimate-check,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+eor-review-corrections,eor-review-corrections__QAmcdpL,started,done,21,release review,files=1 folders=0,no,0,no,RewardFileNotFoundError,judge unavailable (by design: no paid judge),
+fill-compaction-acceptance,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+fire-solve-convergence,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+fire-test-validation-memo,,not run: base image pinned by digest; cannot get the sandbox CA without editing benchmark files,,,,,,,,,,
+footing-settlement-verification,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+foundation-strategy,foundation-strategy__QPYyNY5,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+frame-extension-method,frame-extension-method__QStJ8Yc,started,done,23,final verification,files=1 folders=1,no,0,no,,graded,0.0
+heat-rejection-life-cycle-cost,heat-rejection-life-cycle-cost__sAKPpnU,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+landscape-sheet-revision,,not run: base image pinned by digest; cannot get the sandbox CA without editing benchmark files,,,,,,,,,,
+les-mesh-resolution,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+lv-cable-sizing,lv-cable-sizing__6efBBfu,started,done,16,release review,files=1 folders=0,no,0,no,RewardFileNotFoundError,judge unavailable (by design: no paid judge),
+mv-conveyance-study,mv-conveyance-study__dvwxVpc,started,done,17,release review,files=1 folders=0,no,0,no,,graded,0.0
+permission-to-operate-memo,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+pre-application-capacity-response,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+roof-deck-design,roof-deck-design__e5mXWzp,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+seismic-diaphragm-shear,seismic-diaphragm-shear__gf6dTx7,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0
+shoring-design-verification,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+solar-supplemental-review,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+solar-witness-test-package,,not run: tool-world image needs more than this sandbox's ~70 GB disk allowance (measured on backfeed-energization-reply),,,,,,,,,,
+wind-diaphragm-shear,wind-diaphragm-shear__yf9TB5r,started,done,16,release review,files=1 folders=0,no,0,no,,graded,0.0

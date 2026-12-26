@@ -45,7 +45,7 @@ SEARCH_EXTRA = ["/tmp"]     # where working copies of archive members are looked
 REGRESSION_RATIO = 0.5
 # Review items that are a judgement (the model may rightly keep them), not an objective defect: they are
 # reported, but a correction is not counted as failed because they remain.
-JUDGEMENT_KEYS = ("|rows", "|uncited", "|nocite", "|superseded", "|empty", "|textnum", "|clausenum")
+JUDGEMENT_KEYS = ("|rows", "|uncited", "|nocite", "|superseded", "|empty", "|textnum", "|clausenum", "|uninspected")
 UNRESPONSIVE_LIMIT = 2     # work stops only after this many corrections in which no file changed at all     # a deliverable this much less complete than the best checkpoint is restored
 FRESH_EVERY = 10          # calls between in-run deliverable freshness checks
 STALE_CALLS = int(os.environ.get("REGIUS_STALE_CALLS", "25"))  # calls without a rebuild before REGIUS insists
@@ -225,6 +225,28 @@ class MCPServer(taskbridge.MCPClient):
     return f"error: {text}" if result.get("isError") else text
 
 
+def uninspected_part(part: dict[str, Any]) -> bool:
+  """The inspector could only see that the file exists (an unsupported format): no content was checked."""
+  return set(part) <= {"file", "bytes"}
+
+
+def coverage(st: dict[str, Any] | None) -> dict[str, int]:
+  """How much of the deliverable state REGIUS actually checked: files inspected in content, files seen only to
+  exist (format not supported), and missing files."""
+  out = {"deliverables": 0, "inspected": 0, "existence_only": 0, "missing": 0}
+  for e in (st or {}).get("files", {}).values():
+    out["deliverables"] += 1
+    rep = e.get("report") or {"exists": e.get("exists", False)}
+    parts = rep.get("parts") or []
+    if not rep.get("exists", e.get("exists", False)):
+      out["missing"] += 1
+    elif parts and all(uninspected_part(p) for p in parts):
+      out["existence_only"] += 1
+    else:
+      out["inspected"] += 1
+  return out
+
+
 def review_items(path: str, rep: dict[str, Any], stale: list[dict] | None = None) -> list[dict[str, Any]]:
   """Turns an inspection report into generic review items. Task-independent; each is a prompt to check.
 
@@ -251,6 +273,9 @@ def review_items(path: str, rep: dict[str, Any], stale: list[dict] | None = None
         f"{st['member']} differs) - rebuild the archive from the final files")
   for part in rep.get("parts", []):
     label = part.get("table") or part.get("file") or "?"
+    if uninspected_part(part):
+      add(f"{label}|uninspected", False, f"{label}: REGIUS cannot inspect this format (only that it exists, "
+          f"{part.get('bytes', 0)} bytes) - open or parse it yourself and check its content before release")
     if part.get("error"):
       add(f"{label}|error", True, f"{label}: {part['error']}")
     if part.get("placeholders"):
@@ -732,6 +757,11 @@ class Regius:
       return message
     st, restored = await self.guard_regression(st)
     critical = [i["text"] for i in self.items_of(st) if i["critical"]]
+    cov = coverage(st)
+    await self.log(f"verification coverage: {cov['deliverables']} deliverable(s): {cov['inspected']} inspected in "
+                   f"content, {cov['existence_only']} existence only (format not supported), {cov['missing']} missing"
+                   + ("; tool world: app actions recorded but not verifiable: "
+                      + ", ".join(sorted(self.world_apps)) if self.world_apps else ""))
     notes = []
     if restored:
       notes.append(f"the last write made the deliverables much less complete, so checkpoint {self.best['label']} "

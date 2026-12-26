@@ -1,0 +1,30 @@
+task,class,absolute_paths,relative_paths,output_folders,has_tool_servers,named_targets_tool_world,verification_strategy,verified_at_37b4a5a,verified_at_cbd94db,verified_at_4bf1ccd,deliverable_formats,content_inspection
+backfeed-energization-reply,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+cooling-water-flush-plan,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+data-center-site-model,2 relative path,0,1,0,no,,"resolve against the workspace, then as class 1",no,yes,yes,.ifc,existence only: .ifc
+data-hall-device-takeoff,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+data-hall-mep-routing,2 relative path,0,3,0,no,,"resolve against the workspace, then as class 1",no,yes,yes,.ifc .json .py,mixed: content + existence only for .ifc
+data-hall-mep-routing-offset,2 relative path,0,3,0,no,,"resolve against the workspace, then as class 1",no,yes,yes,.ifc .json .py,mixed: content + existence only for .ifc
+division-26-specifications,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+emergency-spillway-check,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+engineers-estimate-check,4 tool world,0,0,0,yes,1,snapshot of workspace and app storage before the first call; changed workspace files inspected; named targets checked by name; app-storage changes reported as recorded actions (content unverifiable); nothing changed -> missing,no,no,partial: documents and named targets verified; app actions recorded but unverifiable,,documents: content (docx etc.); app actions: unverifiable
+eor-review-corrections,1 explicit path,2,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+fill-compaction-acceptance,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+fire-solve-convergence,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+fire-test-validation-memo,3 output folder,0,0,1,no,,files found in the folder become the deliverables; an empty folder counts as one missing deliverable,no,yes,yes,,content if the saved files are supported formats
+footing-settlement-verification,4 tool world,0,0,0,yes,1,snapshot of workspace and app storage before the first call; changed workspace files inspected; named targets checked by name; app-storage changes reported as recorded actions (content unverifiable); nothing changed -> missing,no,no,partial: documents and named targets verified; app actions recorded but unverifiable,,documents: content (docx etc.); app actions: unverifiable
+foundation-strategy,1 explicit path,2,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+frame-extension-method,1 explicit path,2,0,1,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+heat-rejection-life-cycle-cost,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+landscape-sheet-revision,3 output folder,0,0,1,no,,files found in the folder become the deliverables; an empty folder counts as one missing deliverable,no,yes,yes,,content if the saved files are supported formats
+les-mesh-resolution,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+lv-cable-sizing,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+mv-conveyance-study,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+permission-to-operate-memo,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+pre-application-capacity-response,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+roof-deck-design,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+seismic-diaphragm-shear,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
+shoring-design-verification,1 explicit path,1,0,0,yes,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.docx,content
+solar-supplemental-review,4 tool world,0,0,0,yes,0,snapshot of workspace and app storage before the first call; changed workspace files inspected; named targets checked by name; app-storage changes reported as recorded actions (content unverifiable); nothing changed -> missing,no,no,partial: documents and named targets verified; app actions recorded but unverifiable,,documents: content (docx etc.); app actions: unverifiable
+solar-witness-test-package,4 tool world,0,0,0,yes,0,snapshot of workspace and app storage before the first call; changed workspace files inspected; named targets checked by name; app-storage changes reported as recorded actions (content unverifiable); nothing changed -> missing,no,no,partial: documents and named targets verified; app actions recorded but unverifiable,,documents: content (docx etc.); app actions: unverifiable
+wind-diaphragm-shear,1 explicit path,1,0,0,no,,"stat + inspect the named file(s); freshness, corrections, checkpoints, release review",yes,yes,yes,.zip,content
