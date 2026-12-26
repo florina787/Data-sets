@@ -4,7 +4,7 @@ Source: the [Rules](https://www.kaggle.com/competitions/generalist-gaming-agent/
 
 ## 1. Our status
 
-**The rules have not been accepted for this account, so we are not entered.** Kaggle refuses the 725 competition files (774 MB) with "You must accept this competition's rules". Accepting is a binding step that only the account holder should take. Until then the harness (`gga/`) and `submission/agent.py` cannot be inspected, and facts that depend on them are marked [R].
+**The account holder accepted the rules on 2026-12-26**, and the competition files are now accessible. They are kept outside this repository, because the rules forbid giving them to non-participants.
 
 ## 2. Allowed and not allowed
 
@@ -46,6 +46,6 @@ The merge cap is (days elapsed × current daily limit), now about 1 per day. Two
 
 ## 6. Permitted ways to gain, and lines we will not cross
 
-Permitted: using `skip` and timed `sequence` programs, banking the best score and then taking risks (if best-value scoring is confirmed), keeping memory across games, choosing the two final entries for diversity, and submitting with the visible games skipped to measure hidden games directly.
+Permitted: using `skip` and timed `sequence` programs, banking the best score and then taking risks, keeping memory across games, choosing the two final entries for diversity, and submitting with the visible games skipped to measure hidden games directly.
 
-Not acceptable: reading game state or source during scoring, tampering with the browser or clock, trying to identify the hidden games from the benchmark site's screenshots, multiple accounts, or private code sharing.
+Not acceptable: reading game state or source during scoring, tampering with the browser or clock, predicting a game from the evaluator's random seeds, trying to identify the hidden games, multiple accounts, or private code sharing.

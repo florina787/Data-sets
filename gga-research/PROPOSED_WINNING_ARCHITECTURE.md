@@ -22,7 +22,7 @@ A 5 Hz CPU loop always controls the game. A large open model never sits in that 
         │ goals, object boxes,          (capped CPU workers)               (real score decides)
         │ 3–4 controller drafts
         ▼
- [9 Cross-game memory: helper code, timing, failure lessons]
+ [9–10 Memory: this game's attempts; helper code and lessons across games]
 ```
 
 ## 3. Components
@@ -33,7 +33,7 @@ A 5 Hz CPU loop always controls the game. A large open model never sits in that 
 
 **3. Active controller.** Restricted Python, `control(state) -> action or skip`, hard limit 100 ms, run in a separate process with a watchdog. If it crashes or stalls, a safe default takes over.
 
-**4. Fast VLM call.** Triggered, not periodic: unknown screen, menu, no progress, controller handoff, low perception confidence. Constrained decoding to the action grammar. Must finish within 330 ms to land at 400 ms.
+**4. Fast VLM call.** Triggered, not periodic: unknown screen, menu, no progress, controller handoff, low perception confidence. Constrained decoding to the action grammar. Must finish within about 300 ms to land at 400 ms.
 
 **5. Ledger.** For each input: sent time, landing point, observed change. Attribution is shifted to the program that was really running. This is the data source for everything below.
 
@@ -45,9 +45,11 @@ A 5 Hz CPU loop always controls the game. A large open model never sits in that 
   - *Shadow test*: roll each draft forward in the fitted model from recorded states. Rank drafts and tune their numbers with a short derivative-free search.
   - *Honesty gate*: if the fitted model does not predict held-out frames better than "objects keep moving as they were", it is not used, and drafts are ranked by the replay check alone.
 
-**8. Champion keeper.** The best controller by **real** score stays. A challenger gets a bounded trial at a safe moment, usually after a death. If best-value scoring is confirmed, risk rises once a good score is banked.
+**8. Champion keeper.** The best controller by **real** score stays. A challenger gets a bounded trial at a safe moment, usually after a death. Only the best moment of the game counts, so risk rises once a good score is banked.
 
-**9. Cross-game memory.** Generic helper functions that worked, measured latency, start-screen tricks and short failure lessons. No weight updates. Off by default if the hosts rule against it.
+**9. Attempt memory.** Records what happened where and when on each attempt. If two attempts open identically, the level is treated as repeating and known hazards are used; if not, the memory is dropped.
+
+**10. Cross-game memory.** Generic helper functions that worked, measured latency, start-screen tricks and short failure lessons. No weight updates. Off by default if the hosts rule against it.
 
 ## 4. Regimes
 

@@ -24,7 +24,7 @@ So we hunt for **large** effects (≥20%), and use per-module metrics, which are
 
 | # | Experiment | Measure | Success criterion | If it fails |
 |---|---|---|---|---|
-| **E0** | Accept rules, inspect kit, confirm scoring, timing and reload semantics | Checklist in the research log | Every item answered | Redesign the affected part |
+| **E0** | Inspect kit, confirm scoring, timing and reload semantics | Checklist in the research log | **Done 2026-12-26** for scoring, timing, reloads and seeds | – |
 | **E1** | Reproduce the Gemma starter and one public stack, hidden games only | Leaderboard and local score | Within 2 SD of the published means | Fix our setup before anything else |
 | **E2** | Harness soak test: 32 games back to back | Crashes, render speed, latency tail | 0 crashes, speed ≥0.98, controller 95th percentile ≤100 ms | Blocker |
 | **E3** | Score and life reader | Exact-read rate on labelled frames | ≥90% on ≥80% of games with visible scores | Fall back to change-only signals |
@@ -35,6 +35,7 @@ So we hunt for **large** effects (≥20%), and use per-module metrics, which are
 | **E8** | Fitted model: off, fit only, fit + shadow ranking | Prediction error; **rank agreement with real score**; paired score | Rank correlation ≥0.4 and ≥15% gain | Drop to E7 |
 | **E9** | Event-triggered vs periodic fast calls | Paired score, coach throughput | No loss, ≥1.5× coach output | Keep periodic |
 | **E10** | Champion keeper and risk schedule | Paired score, time of last improvement | ≥10% gain | Keep plain retention |
+| **E10b** | Attempt memory: share of dev games that replay the same level; memory on or off | Repeat rate; paired score | ≥30% of games repeat and ≥10% gain on them | Drop it |
 | **E11** | Self-paced mode with board search | Score on turn-based games | ≥2× the baseline | Use longer reasoning only |
 | **E12** | Cross-game memory: on, off, shuffled order | Paired score, second half of the run | Gain with no harm on any regime | Ship it off |
 | **E13** | Model bake-off | Paired score, latency | ≥10% gain to switch | Keep the primary |
@@ -45,7 +46,7 @@ E6 is the key experiment. It is cheap and can kill the main idea before we build
 
 | Dates | Work | Gate |
 |---|---|---|
-| 26 Dec – 5 Jan | Rules decision, E0, test-game licences and score readers | Kit understood |
+| 26 Dec – 5 Jan | E0 (done), test-game licences and score readers | Kit understood |
 | 6–18 Jan | E1, E2, E3. First submission | **G1:** stable run, hidden mean ≥0.13 |
 | 19 Jan – 1 Feb | E4, E5, E6, E11 | **G2:** hidden mean ≥0.20. Decide whether to continue E8 |
 | 2–15 Feb | E7, E8, E9, E10 | **G3:** hidden mean ≥0.27 over ≥3 submissions |

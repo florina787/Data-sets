@@ -1,6 +1,6 @@
 # Game environment analysis
 
-Main sources: the official Data page (A), host replies in [#769176](https://www.kaggle.com/competitions/generalist-gaming-agent/discussion/769176) (A), and participants' published measurements (C/D). We have not read the harness source, because the rules are not yet accepted.
+Main sources: the official Data page (A), host replies in [#769176](https://www.kaggle.com/competitions/generalist-gaming-agent/discussion/769176) (A), **the competition kit, read on 2026-12-26 after the rules were accepted** (A), our own short live runs of it (marked "measured"), and participants' published measurements (C/D).
 
 ## 1. Interface
 
@@ -23,24 +23,25 @@ Main sources: the official Data page (A), host replies in [#769176](https://www.
 | Agent lifetime | One agent instance plays all 32 games in a row | V |
 | New game signal | `elapsed_s` falls back near 0 | V |
 | Reset | No rollback. The agent restarts a lost game itself, through the game's own menu | V |
-| Browser recovery | A reload in mid-episode returns the game to its first screen while the clock runs on, and shows up as `reload` or `relaunch` in `last_action["dropped"]` | R ([notebook](https://www.kaggle.com/code/b05204047elias/the-game-restarted-your-agent-missed-it)) |
+| Browser recovery | If the page navigates away, or the browser crashes, the game reloads from its first screen, at least 5 s of game time pass, and `last_action["dropped"]` says `reload` or `relaunch`. Best score so far is kept | V (kit) |
 
 ## 2. Latency is quantised
 
-A reply takes effect at the first decision point after it arrives. The host quotes about 130 ms to catch the next point. A participant who ran the kit's own functions gives 199, 149 or 99 ms, depending on whether the handout lagged by 0, 1 or 2 frames ([notebook](https://www.kaggle.com/code/arizalfirdaus123/gga-score-anatomy-and-qwen-stack-explained)). With the host's figure:
+A reply takes effect at the first decision point after it arrives. The kit rounds latency down to 50 ms frames and hands an observation out one frame after its decision point. We measured where replies of known delay land on `off_line` (96 replies, 6–7 per delay):
 
 | Reply time | Takes effect after | Decisions per second |
 |---|---|---|
-| ≤130 ms | 200 ms | 5.0 |
-| 160–330 ms | 400 ms | 2.5 |
-| 500 ms | 600 ms | 1.7 |
+| ≤100 ms | 200 ms (120 ms: 5 of 7 times) | 5.0 |
+| 140–290 ms | 400 ms (320 ms: 6 of 7 times) | 2.5 |
+| 340–500 ms | 600 ms | 1.7 |
 | 800 ms | 1,000 ms | 1.0 |
 | 1,250 ms (starters) | 1,400 ms | 0.7 |
-| 5 s | 5.2 s | 0.2 |
-| 15 s | 15.2 s | 0.07 |
+| 5 s (calculated) | about 5.2 s | 0.2 |
+| 15 s (calculated) | about 15.2 s | 0.07 |
 
 - **Going from 320 to 290 ms buys nothing.** Both land at 400 ms. This matches a reported failed trial of a 318→287 ms actor.
-- **Only sub-130 ms control reaches 5 Hz.** In practice that means CPU code or a very small model. The large open model does not get there.
+- **Only control at 100 ms or less reliably reaches 5 Hz.** In practice that means CPU code or a very small model. The large open model does not get there.
+- These runs had no network hop. The evaluation adds transport between two containers, so real budgets are slightly tighter.
 - The value of speed is steep in reaction games. A perfect scripted player on `off_line` scored 0.825 with no added delay, 0.259 with 0.4 s and 0.118 with 1.25 s [R, [ozertuu](https://www.kaggle.com/code/ozertuu/gga-agent-0-429)].
 
 ## 3. The machine matters
@@ -71,5 +72,26 @@ This follows AutoPILOT's published split. Detection is not trivial: a "does the 
 4. **Input attribution must be shifted by one reply**: the change seen now was caused by the *previous* program. Public agents had this bug.
 5. **State handling needs three separate resets**: new game, in-game restart and browser reload.
 6. **Outcome sensing is our job.** Without a score reader the agent cannot tell a good controller from a bad one.
-7. **If best-value scoring holds, the objective is the maximum over attempts.** After a good attempt, higher-variance play is rational.
-8. **About 3.4 hours of the 9 are not game time**, but the agent only gets control during games, plus start-up. Whether any un-clocked compute exists between games is unknown.
+7. **The score is the best reading of the whole episode** (V, kit: sampled every frame inside the page). The objective is therefore the maximum over attempts. Dying after a good attempt costs only time, so higher-variance play is then rational.
+8. **Un-clocked time is short.** Before the first observation the game loads for at least 15 s off the clock. The agent process stays alive between games, so background threads can use roughly that gap for tidying memory. The next game's brief is not visible yet.
+9. **Worlds repeat.** See section 7.
+
+## 7. Repeatable worlds (kit, 2026-12-26)
+
+- The evaluation gives every game its own **fixed random seed** (the organisers can change it between phases), and each page load restarts the random stream from that seed. The game runs on a virtual clock.
+- Measured: two runs of `off_line` with the same inputs matched on **all 149 of 149** compared frames (30 s of play), and two runs of `blarglike` on all 59 of 59 (first 12 s only). Both used the kit's public default seed and identical input timing. Real runs differ because the agent's reply times differ.
+- `off_line` lays the same course on every attempt (V, read in the visible game's build). The other three visible games are not checked, and nothing is known about the hidden ones.
+
+**What follows [H]:** in games that rebuild the same level after a restart, what the agent learned on one attempt (where the pit is, when the enemy comes) stays true on the next. A **route memory** across attempts could be worth a lot in a 10-minute game, and it generalises because it is learned during play. In games that keep drawing from the random stream, a restart gives a new layout, so the agent must test for repetition, not assume it.
+
+**Line we will not cross:** computing or guessing the evaluator's seeds to predict a game. The agent learns only from what it sees.
+
+## 8. Other facts from the kit
+
+- `obs.frames` holds all 4 frames of the last 200 ms, so motion is visible at 20 frames per second. JPEG quality is 85.
+- A game's wall-clock slice is 14 minutes. On a machine that renders too slowly it ends 30 s early, with the best score kept.
+- F5 is an accepted key name but did not reload the page in our test.
+- An exception in the agent becomes `skip`. A decision over 90 s ends that game.
+- The game order is fixed and does not follow names or genres.
+- The kit ships **no score readers**, even for the visible games. Local runs are unscored.
+- `python -m gga.scoring --run A --against B` compares two setups, paired by game, with a 95% interval.

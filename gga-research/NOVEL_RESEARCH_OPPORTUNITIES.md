@@ -60,7 +60,8 @@ So it must earn its place through ablation (see [EXPERIMENTAL_ROADMAP](EXPERIMEN
 
 | Idea | Why it is interesting | When |
 |---|---|---|
-| **Risk schedule for best-value scoring**: play safely until a score is banked, then raise variance | Cheap, and follows directly from the metric. We found no public agent built around it | After the scoring rule is confirmed in the kit |
+| **Risk schedule for best-value scoring**: play safely until a score is banked, then raise variance | Cheap, and follows directly from the metric. We found no public agent built around it | First month: the kit confirms the rule |
+| **Attempt memory with a repetition test**: detect that a restart replays the same level, then reuse the route and hazard timing | Evaluation seeds are fixed, and one visible game is confirmed to replay its level. Related to Go-Explore (known from background, not reviewed here) | First month |
 | **Zero-cause triage**: a detector for *why* the score is zero, with a matched repair | Zeros are the largest pool of points | First month |
 | **Board-to-search**: read a grid once, then use ordinary search | Turn-based games contribute almost nothing today | First month |
 | **Reviewed vs independent drafts** | *Think Offline* found independence better than peer review | With E7 |

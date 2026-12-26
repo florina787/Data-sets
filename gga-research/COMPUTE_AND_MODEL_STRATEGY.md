@@ -35,11 +35,11 @@ One large model with two roles is better than two models: it saves memory, share
 | Path | Target (95th percentile) | Lands at |
 |---|---|---|
 | Perception + controller | ≤100 ms | 200 ms |
-| Fast call | ≤330 ms | 400 ms |
+| Fast call | ≤300 ms | 400 ms |
 | Coach | 5–25 s | background |
 | Lab cycle | ≤5 s | background |
 
-- **Do not optimise the fast call between 160 and 330 ms.** It does not change when the action lands.
+- **Do not optimise the fast call between 140 and 300 ms.** It does not change when the action lands.
 - Do reduce its *tail*. A 340 ms reply loses a whole 200 ms step.
 - Coach traffic slows the fast call. Give the fast call priority and limit the coach's concurrency while a hostile game is live.
 - Event triggering frees GPU time, which is what pays for several controller drafts.

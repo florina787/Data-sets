@@ -27,7 +27,7 @@ private = mean over the other 16 games, with NO visible game
 ```
 
 - The floor is the value reached by doing nothing. Scores are capped at the human baseline [V].
-- A 90 s decision timeout ends the game "with its best score so far" [V]. Participants who read the harness say it keeps the **best value reached during the whole episode** [R, D: [score anatomy](https://www.kaggle.com/code/arizalfirdaus123/gga-score-anatomy-and-qwen-stack-explained), [practice arena](https://www.kaggle.com/code/mansiaggarwal88/gga-practice-arena-test-agents-on-41-open-games)]. We must confirm this in the kit. If true, dying after a good run costs nothing except time.
+- **The score uses the best value reached during the whole episode** [V, competition kit]. Dying after a good run costs nothing except time. A decision that takes over 90 s ends the game with that best score.
 - The agent never receives its score. It must be read from pixels [V].
 - The final rank uses the better private score of the two selected submissions [V]. A tie goes to the earlier entry.
 
