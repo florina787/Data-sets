@@ -13,8 +13,8 @@ gateway. A fake model scores 0 by design, so nothing here is a performance measu
 | Existence only | 1 (IFC model only) |
 | Tool world | 4: documents inspected and named targets checked; app actions recorded but **unverifiable** |
 | Sweep on frozen `cbd94db` | **15 started and completed, 14 not run (all infrastructure), 0 application failures**. This is not a 29-task pass |
-| Unit and integration tests (`4bf1ccd` + uncommitted coverage change) | 105 passed |
-| Official kit check (`4bf1ccd`, `--cancel-test`) | All stages pass (build, model, listen, smoke, mcp, cancel). Expected warnings: entry folder not yet its own repository; no artifacts yet |
+| Unit and integration tests (`aaa1d6b`) | 105 passed |
+| Official kit check (`aaa1d6b`, `--cancel-test`) | All stages pass (build, model, listen, smoke, mcp, cancel). Expected warnings: entry folder not yet its own repository; no artifacts yet |
 
 ## 1. Deliverable classes and verification strategy
 | Class | Tasks | Strategy | Verified at 37b4a5a | at cbd94db | at 4bf1ccd |
