@@ -64,4 +64,4 @@ A smaller pooled estimate of leaderboard noise also exists: 0.0085 per run, 95% 
 
 ## 5. Confidentiality
 
-This repository is public. These files hold no competition data and no harness code, but they do reveal strategy. They were committed locally and **not pushed**, pending the owner's decision.
+This repository is public. These files hold no competition data and no harness code, but they do reveal strategy. The owner chose to publish them here on 2026-12-26.
